@@ -1,0 +1,115 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ldl-timeoff-'));
+process.env.JWT_SECRET = 'test-secret';
+const { initNode } = await import('../src/node.js');
+const { createApp } = await import('../src/app.js');
+
+let app;
+const base = 'http://test.local/api';
+before(async () => {
+  await initNode({ dataDir: tmp, reset: true });
+  app = createApp();
+});
+after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+async function login(username, password = '123456') {
+  const res = await app.fetch(new Request(`${base}/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }),
+  }));
+  assert.equal(res.status, 200, `login ${username}`);
+  const { token, user } = await res.json();
+  const call = async (method, url, body) => {
+    const opts = { method, headers: { Authorization: `Bearer ${token}` } };
+    if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    const r = await app.fetch(new Request(base + url, opts));
+    return { status: r.status, data: await r.json() };
+  };
+  const send = async (url, fields) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, String(v));
+    const r = await app.fetch(new Request(base + url, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd }));
+    return { status: r.status, data: await r.json() };
+  };
+  return { user, send, get: (u) => call('GET', u), post: (u, b) => call('POST', u, b), put: (u, b) => call('PUT', u, b) };
+}
+
+test('timeoff v2: leave groups with shifts, funds deducted in order, balance limit, group rules, overlap and ledger', async () => {
+  const admin = await login('admin');
+  const pl = await login('phuonglinh');
+  const kd = await login('truongkd');
+  const kdId = kd.user.id;
+
+  const cfg = (await admin.get('/timeoff/config')).data;
+  assert.deepEqual(cfg.funds.map((f) => f.code), ['PN', 'NB']);
+  assert.equal(cfg.types.length, 5);
+  const [am, pm] = cfg.shifts;
+  assert.equal(am.start_time, '08:00');
+  // nhóm nghỉ phép cũ được gắn cấu hình mặc định (trừ quỹ PN)
+  assert.ok(cfg.groups.some((g) => g.name === 'Đề xuất nghỉ phép' && g.funds[0] === 'PN'));
+  // chỉ quản trị viên cấu hình
+  assert.equal((await pl.put('/timeoff/shifts', { items: [] })).status, 403);
+
+  const gid = (await admin.post('/request-groups', { name: 'Nghỉ phép theo ca', category: 'Hành chính - Nhân sự', flow: 'sequential', custom_approvers: true,
+    fields: [{ key: 'reason', label: 'Lý do', type: 'textarea', required: true }] })).data.id;
+  const pol = await admin.put(`/timeoff/policies/${gid}`, { type_id: cfg.types[0].id, funds: ['PN', 'NB'], limit_balance: true, rule_mode: 'block' });
+  assert.equal(pol.status, 200, JSON.stringify(pol.data));
+  assert.deepEqual(pol.data.funds, ['PN', 'NB']);
+
+  // quỹ 2027: PN cấp 1 ngày, NB +1 ngày (bắt buộc lý do)
+  assert.equal((await admin.put('/timeoff/quota', { user_id: pl.user.id, year: 2027, days: 1, fund: 'PN' })).status, 200);
+  assert.equal((await admin.post('/timeoff/adjust', { user_id: pl.user.id, year: 2027, fund: 'NB', delta: 1 })).status, 400);
+  assert.equal((await admin.post('/timeoff/adjust', { user_id: pl.user.id, year: 2027, fund: 'NB', delta: 1, note: 'Làm thêm ngày lễ' })).status, 200);
+  assert.equal((await pl.post('/timeoff/adjust', { user_id: pl.user.id, year: 2027, fund: 'NB', delta: 5, note: 'x' })).status, 403);
+
+  const leave = (items, extra = {}) => pl.send('/requests', { group_id: gid, data: JSON.stringify({ reason: 'Việc gia đình', items, ...extra }), approvers: kdId });
+
+  // Thứ 6 05/03 cả ngày + Thứ 7 06/03 (không có ca → bỏ qua) + Thứ 2 08/03 ca sáng = 1,5 ngày: PN 1 rồi NB 0,5
+  const a = await leave([{ date: '2027-03-05', shifts: [] }, { date: '2027-03-06' }, { date: '2027-03-08', shifts: [am.id] }]);
+  assert.equal(a.status, 201, JSON.stringify(a.data));
+  assert.equal(a.data.data.leave.days, 1.5);
+  assert.deepEqual(a.data.data.leave.alloc, { PN: 1, NB: 0.5 });
+  assert.deepEqual(a.data.data.leave.items.map((i) => i.date), ['2027-03-05', '2027-03-08']);
+
+  // trùng ngày / ca với đơn đang chờ duyệt → chặn; ca chiều cùng ngày thì không trùng (lấy nốt 0,5 NB), sau đó hết số dư
+  assert.match((await leave([{ date: '2027-03-05', shifts: [am.id] }])).data.error, /đã có đơn nghỉ/);
+  const c = await leave([{ date: '2027-03-08', shifts: [pm.id] }]);
+  assert.deepEqual(c.data.data.leave.alloc, { NB: 0.5 });
+  assert.match((await leave([{ date: '2027-03-09' }])).data.error, /Vượt số dư quỹ/);
+  assert.match((await leave([])).data.error, /chọn ngày nghỉ/);
+
+  // luật nhóm: tối đa 1 ngày / đơn — "chặn" thì báo lỗi, "cảnh báo" thì vẫn gửi và ghi cảnh báo
+  await admin.put(`/timeoff/policies/${gid}`, { type_id: cfg.types[0].id, funds: ['PN', 'NB'], limit_balance: false, rule_mode: 'block', max_days: 1 });
+  const twoDays = [{ date: '2027-04-05' }, { date: '2027-04-06' }];
+  assert.match((await leave(twoDays)).data.error, /Tối đa 1 ngày/);
+  await admin.put(`/timeoff/policies/${gid}`, { type_id: cfg.types[0].id, funds: ['PN', 'NB'], limit_balance: false, rule_mode: 'warn', max_days: 1 });
+  const w = await leave(twoDays);
+  assert.equal(w.status, 201);
+  assert.match(w.data.data.leave.warnings.join(' '), /Tối đa 1 ngày/);
+  assert.equal(w.data.data.leave.alloc.PN, 2); // không giới hạn số dư: phần thiếu trừ vào quỹ đầu tiên (âm)
+
+  // duyệt đơn đầu → số dư, bảng công (08/03 nghỉ buổi sáng), quỹ phép nhân viên
+  assert.equal((await kd.post(`/requests/${a.data.id}/decide`, { action: 'approve' })).status, 200);
+  const s = (await pl.get('/timeoff/summary?year=2027')).data;
+  const fund = (code) => s.funds.find((f) => f.code === code);
+  assert.deepEqual([fund('PN').total, fund('PN').used, fund('PN').pending], [1, 1, 2]);
+  assert.deepEqual([fund('NB').total, fund('NB').used, fund('NB').remaining], [1, 0.5, 0.5]);
+  assert.ok(s.groups.some((g) => g.id === gid));
+  const m = (await pl.get('/checkin/month?month=2027-03')).data;
+  assert.equal(m.days.find((d) => d.date === '2027-03-08').leave.session, 'am');
+  assert.equal(m.days.find((d) => d.date === '2027-03-05').leave.session, 'full');
+  const b = (await admin.get('/timeoff/balances?year=2027')).data;
+  assert.deepEqual(b.items.find((u) => u.id === pl.user.id).funds.NB, { granted: 0, adjusted: 1, total: 1, used: 0.5, pending: 0.5, remaining: 0.5 });
+  const led = (await pl.get('/timeoff/ledger?year=2027')).data.items;
+  assert.deepEqual(led.map((x) => `${x.kind}:${x.code}:${x.delta}`).sort(), ['adjust:NB:1', 'grant:PN:1', 'request:NB:-0.5', 'request:PN:-1']);
+  assert.equal((await pl.get(`/timeoff/ledger?year=2027&user_id=${admin.user.id}`)).status, 403);
+
+  // form tạo đơn nhận cấu hình nghỉ + ca làm của nhóm
+  const g = (await pl.get(`/request-groups/${gid}`)).data;
+  assert.equal(g.leave.rule_mode, 'warn');
+  assert.equal(g.shifts.length, 2);
+});

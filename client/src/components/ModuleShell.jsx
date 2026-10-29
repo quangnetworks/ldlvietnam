@@ -32,7 +32,8 @@ const NAV = {
   timeoff: [
     { to: '/timeoff', end: true, label: 'Nghỉ phép của tôi', icon: Plane },
     { to: '/timeoff/calendar', label: 'Lịch nghỉ công ty', icon: CalendarDays },
-    { to: '/timeoff/balances', label: 'Quỹ phép nhân viên', icon: Scale },
+    { to: '/timeoff/balances', label: 'Quỹ ngày nghỉ', icon: Scale, hr: true },
+    { to: '/timeoff/settings', label: 'Cài đặt', icon: Settings, admin: true },
   ],
   asset: [
     { to: '/asset', end: true, label: 'Tài sản của tôi', icon: Package },
@@ -64,7 +65,7 @@ export default function ModuleShell({ app }) {
   useEffect(() => setOpen(false), [location.key]);
   const meta = ECOSYSTEM.find((a) => a.key === app);
   // mục chỉ dành cho quản lý nhân sự (HRM)
-  const [hrMeta] = useFetch(() => (app === 'hrm' ? api.get('/hrm/meta') : Promise.resolve(null)), [app]);
+  const [hrMeta] = useFetch(() => (app === 'hrm' || app === 'timeoff' ? api.get('/hrm/meta') : Promise.resolve(null)), [app]);
   const [assetMeta] = useFetch(() => (app === 'asset' ? api.get('/asset/meta') : Promise.resolve(null)), [app]);
   return (
     <div className={cx('office', collapsed && 'side-collapsed')}>

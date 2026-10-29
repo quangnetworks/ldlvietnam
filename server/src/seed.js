@@ -391,7 +391,7 @@ export async function buildSeed() {
   return S;
 }
 
-const TABLES = ['territory_members', 'asset_transactions', 'asset_handover_items', 'asset_handovers', 'assets', 'hr_procedures', 'hr_documents', 'hr_careers', 'hr_contracts', 'request_group_members', 'chat_messages', 'chat_members', 'chat_channels', 'drive_shares', 'drive_items', 'leave_quotas', 'checkins', 'hr_profiles',
+const TABLES = ['territory_members', 'asset_transactions', 'asset_handover_items', 'asset_handovers', 'assets', 'hr_procedures', 'hr_documents', 'hr_careers', 'hr_contracts', 'request_group_members', 'chat_messages', 'chat_members', 'chat_channels', 'drive_shares', 'drive_items', 'leave_ledger', 'leave_quotas', 'checkins', 'hr_profiles',
   'webhook_logs', 'webhooks', 'request_attachments', 'request_comments', 'request_stars', 'request_followers', 'request_approvers', 'requests',
   'request_group_stars', 'request_group_followers', 'request_group_approvers', 'notes', 'user_prefs', 'login_logs', 'app_access',
   'user_departments', 'user_group_members', 'user_groups', 'notifications', 'activity_logs', 'custom_filters', 'goals', 'task_attachments', 'task_results', 'task_comments', 'request_group_files', 'task_checklist',

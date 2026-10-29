@@ -6,6 +6,7 @@ import { badRequest, notFound, forbidden, toInt, idList, jsonBody, paginate, for
 import { searchClause } from '../search.js';
 import { MODULES, userApps, audit, DEFAULT_GRANT_SQL } from '../platform.js';
 import { departmentChannel } from './chat.js';
+import { leaveRequests } from '../leave.js';
 
 const r = new Hono();
 
@@ -408,17 +409,12 @@ r.get('/home/agenda', async (c) => {
     }
   }
   if (apps.includes('timeoff')) {
-    let gid = null;
-    try { gid = JSON.parse((await getSetting('timeoff_settings')) || '{}').group_id || null; } catch { /* mặc định */ }
-    if (!gid) gid = (await get("SELECT id FROM request_groups WHERE name = 'Đề xuất nghỉ phép'"))?.id;
-    if (gid) {
-      const leaves = await all(`SELECT q.id, json_extract(q.data, '$.from') AS f, json_extract(q.data, '$.to') AS t, json_extract(q.data, '$.kind') AS kind
-        FROM requests q WHERE q.group_id = ? AND q.creator_id = ? AND q.status = 'approved'
-        AND json_extract(q.data, '$.from') BETWEEN ? AND ?`, gid, user.id, today, new Date(Date.now() + VN + 14 * 864e5).toISOString().slice(0, 10));
-      for (const l of leaves) {
-        items.push({ key: `leave-${l.id}`, type: 'leave', title: `Lịch nghỉ: ${l.kind || 'Nghỉ phép'}`, sub: l.t && l.t !== l.f ? `${l.f} → ${l.t}` : l.f,
-          link: `/request/${l.id}`, due: l.f, bucket: l.f === today ? 'today' : 'upcoming' });
-      }
+    // đơn nghỉ đã duyệt bắt đầu trong 14 ngày tới (mọi nhóm nghỉ)
+    const until = new Date(Date.now() + VN + 14 * 864e5).toISOString().slice(0, 10);
+    const leaves = (await leaveRequests({ userId: user.id, statuses: ['approved'], from: today, to: until })).filter((l) => l.from >= today && l.from <= until);
+    for (const l of leaves) {
+      items.push({ key: `leave-${l.id}`, type: 'leave', title: `Lịch nghỉ: ${l.kind || 'Nghỉ phép'}`, sub: l.to !== l.from ? `${l.from} → ${l.to}` : l.from,
+        link: `/request/${l.id}`, due: l.from, bucket: l.from === today ? 'today' : 'upcoming' });
     }
   }
   const order = { overdue: 0, today: 1, upcoming: 2, todo: 3 };

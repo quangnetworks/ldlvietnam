@@ -8,6 +8,7 @@ import { fireRequestEvent } from './webhooks.js';
 import { parseAutomation, runRequestAutomation, viewAutomation, isHrManager, AUTOMATION_TYPES } from '../automation.js';
 import { publicFileLink } from '../files.js';
 import { searchClause, fold } from '../search.js';
+import { policyOf, prepareLeave, activeShifts, timeoffSettings } from '../leave.js';
 import { readComment, saveCommentFiles, withCommentFiles, commentFileOr404, commentSnippet, purgeCommentFiles, editComment, deleteComment, notifyReply } from '../comments.js';
 
 const r = new Hono();
@@ -210,6 +211,8 @@ async function fullRequest(id, user) {
   // user-type fields: resolve names for display
   const userIds = q.fields.filter((f) => f.type === 'user').map((f) => toInt(q.data[f.key])).filter(Boolean);
   q.users = userIds.length ? await all('SELECT id, name FROM users WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(userIds)) : [];
+  // đơn nghỉ (LDL Timeoff): ca làm để hiển thị ngày × ca
+  if (q.data?.leave) q.leave_shifts = await all('SELECT id, name, start_time, end_time, value FROM work_shifts');
   q.following = q.followers.some((f) => f.id === user.id);
   q.can_edit = (q.creator_id === user.id || isAdmin(user)) && ['draft', 'returned'].includes(q.status);
   q.can_cancel = q.creator_id === user.id && q.status === 'pending';
@@ -370,6 +373,18 @@ async function saveFiles(id, files, userId) {
 
 const truthy = (v) => ['1', 'true', true, 1].includes(v);
 
+/** Nhóm nghỉ (LDL Timeoff): giữ ngày × ca người tạo chọn (items) và tính data.leave (số ngày, quỹ bị trừ, cảnh báo luật). */
+async function withLeave(group, raw, clean, { userId, requestId = null, strict }) {
+  const policy = group ? await policyOf(group.id) : null;
+  if (!policy) return clean;
+  const items = Array.isArray(raw?.items)
+    ? raw.items.slice(0, 120).map((i) => ({ date: String(i?.date || ''), shifts: (Array.isArray(i?.shifts) ? i.shifts : []).map(Number).filter(Number.isInteger) }))
+    : undefined;
+  const data = { ...clean, ...(items ? { items } : {}) };
+  data.leave = await prepareLeave(policy, data, { userId, requestId, strict });
+  return data;
+}
+
 /** Tên đề xuất theo định dạng "Tên nhân viên - Đề xuất …" (phần sau do người tạo nhập, mặc định là tên nhóm đề xuất). */
 export function requestTitle(creatorName, raw, fallback) {
   const prefix = `${String(creatorName || '').trim()} - `;
@@ -387,7 +402,8 @@ r.post('/requests', async (c) => {
   if (!(await canUseGroup(user, group))) throw forbidden('Nhóm đề xuất này chỉ dành cho phòng ban / thành viên được chỉ định');
   const draft = truthy(b.draft);
   const title = requestTitle(user.name, b.title, group.name);
-  const data = validateData(parseJson(group.fields, []), parseJson(b.data || '{}', {}), !draft);
+  const raw = parseJson(b.data || '{}', {});
+  const data = await withLeave(group, raw, validateData(parseJson(group.fields, []), raw, !draft), { userId: user.id, strict: !draft });
   const plan = await approverPlan(group, idList(b.approvers).filter((x) => x !== user.id || isAdmin(user)), user.id);
   if (!draft && !plan.length) throw badRequest('Đề xuất cần ít nhất một người duyệt');
   const { lastId: id } = await run(`INSERT INTO requests(group_id, title, content, data, flow, creator_id, status) VALUES (?,?,?,?,?,?, 'draft')`,
@@ -420,7 +436,8 @@ r.put('/requests/:id', async (c) => {
   const { fields: b, files } = await formBody(c);
   const group = q.group_id ? await get('SELECT * FROM request_groups WHERE id = ?', q.group_id) : null;
   const submit = truthy(b.submit);
-  const data = validateData(group ? parseJson(group.fields, []) : [], parseJson(b.data || '{}', {}), submit);
+  const raw = parseJson(b.data || '{}', {});
+  const data = await withLeave(group, raw, validateData(group ? parseJson(group.fields, []) : [], raw, submit), { userId: q.creator_id, requestId: q.id, strict: submit });
   const creator = await get('SELECT name FROM users WHERE id = ?', q.creator_id);
   await run("UPDATE requests SET title = ?, content = ?, data = ?, updated_at = datetime('now') WHERE id = ?",
     String(b.title || '').trim() ? requestTitle(creator?.name, b.title, group?.name) : q.title, b.content || null, JSON.stringify(data), q.id);
@@ -515,8 +532,10 @@ r.post('/requests/:id/submit', async (c) => {
   const user = c.get('user');
   const q = await viewable(c);
   if (!((q.creator_id === user.id || isAdmin(user)) && ['draft', 'returned'].includes(q.status))) throw badRequest('Đề xuất đã được gửi');
-  const group = q.group_id ? await get('SELECT fields FROM request_groups WHERE id = ?', q.group_id) : null;
-  validateData(group ? parseJson(group.fields, []) : [], parseJson(q.data, {}), true);
+  const group = q.group_id ? await get('SELECT id, fields FROM request_groups WHERE id = ?', q.group_id) : null;
+  const raw = parseJson(q.data, {});
+  const data = await withLeave(group, raw, validateData(group ? parseJson(group.fields, []) : [], raw, true), { userId: q.creator_id, requestId: q.id, strict: true });
+  if (data.leave) await run('UPDATE requests SET data = ? WHERE id = ?', JSON.stringify(data), q.id);
   if (!(await get('SELECT 1 FROM request_approvers WHERE request_id = ?', q.id))) throw badRequest('Đề xuất cần ít nhất một người duyệt');
   await logActivity('request', q.id, user.id, 'submitted', q.status === 'returned' ? 'Gửi lại đề xuất' : 'Gửi đề xuất');
   await startFlow(q.id, user);
@@ -821,6 +840,8 @@ r.get('/request-groups/:id', async (c) => {
   g.member_users = members.filter((m) => m.user_id).map((m) => m.user_id);
   g.followers = await all(`SELECT f.user_id, u.name, u.color FROM request_group_followers f JOIN users u ON u.id = f.user_id WHERE f.group_id = ?`, g.id);
   g.files = await groupFiles(g.id);
+  g.leave = await policyOf(g.id);
+  if (g.leave) { g.shifts = await activeShifts(); g.leave.count_saturday = !!(await timeoffSettings()).count_saturday; }
   const auto = parseAutomation(g.automation);
   g.automation = auto ? { type: auto.type, map: auto.map, onboarding: auto.onboarding, has_password: !!auto.password_hash } : null;
   return c.json(g);

@@ -90,6 +90,7 @@ const CheckinSettings = lazyPage(() => import('./hrm/Checkin.jsx'), 'CheckinSett
 const TimeoffHome = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffHome');
 const TimeoffCalendar = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffCalendar');
 const TimeoffBalances = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffBalances');
+const TimeoffSettings = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffSettings');
 const DrivePage = lazyPage(() => import('./drive/Drive.jsx'));
 const MessagePage = lazyPage(() => import('./message/Message.jsx'));
 
@@ -248,6 +249,7 @@ export default function App() {
         <Route index element={<TimeoffHome />} />
         <Route path="calendar" element={<TimeoffCalendar />} />
         <Route path="balances" element={<TimeoffBalances />} />
+        <Route path="settings" element={<TimeoffSettings />} />
       </Route>
       <Route path="/drive" element={<RequireApp app="drive"><ModuleShell app="drive" /></RequireApp>}>
         <Route index element={<DrivePage />} />

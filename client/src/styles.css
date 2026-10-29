@@ -2723,3 +2723,35 @@ button.stat-tile.active { border-color: var(--blue); box-shadow: 0 0 0 3px var(-
 }
 
 .ci-permit { color: #1971c2; font-weight: 500; }
+
+/* ---- LDL Timeoff v2: chọn ngày × ca, luật nhóm, tóm tắt đơn nghỉ (hrm/LeavePicker.jsx, hrm/Timeoff.jsx) ---- */
+.lv-rules { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: var(--radius); background: var(--tint-blue); color: var(--tint-text-blue); font-size: 13px; }
+.lv-rules ul { margin: 0; padding-left: 16px; }
+.lv-rules svg { flex: none; margin-top: 2px; }
+.lv-picker { display: grid; gap: 6px; }
+.lv-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.lv-row.off { opacity: 0.6; }
+.lv-row .input-sm[type='date'] { width: 150px; }
+.lv-dow { width: 24px; font-weight: 600; color: var(--text-2); }
+.lv-shifts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; }
+.lv-shift { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; cursor: pointer; }
+.lv-shift input { margin: 0; }
+.lv-shift small { color: var(--muted); }
+.lv-shift.on { border-color: var(--blue); background: var(--blue-soft); }
+.lv-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lv-range { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lv-total { white-space: nowrap; }
+.lv-summary { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.lv-summary-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lv-days { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.lv-days li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.lv-days li > span:first-child { min-width: 130px; font-weight: 500; }
+.lv-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.lv-menu-label { padding: 8px 12px 2px; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; }
+.lv-fund { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); font-size: 13px; cursor: pointer; color: var(--text); }
+.lv-fund.on { border-color: var(--blue); background: var(--blue-soft); }
+.alert-warn { background: var(--tint-orange); border: 1px solid #ffc078; display: flex; gap: 6px; align-items: flex-start; }
+:root[data-theme='dark'] .alert-warn { border-color: transparent; }
+@media (max-width: 800px) { .lv-row .input-sm[type='date'] { width: 100%; } .lv-days li > span:first-child { min-width: 0; } }
+.lv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; align-items: start; }
+.lv-grid > .card { min-width: 0; }

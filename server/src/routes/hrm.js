@@ -8,6 +8,7 @@ import { searchClause } from '../search.js';
 import { audit, DEFAULT_GRANT_SQL } from '../platform.js';
 import { assignStmt, fillVacancyStmts, industryOf, refreshSalesRoleStmt, salesSettings, vacateStmts, vacateUser } from './territory.js';
 import { clientIp, ipMatches, validIpRule } from '../security.js';
+import { timeoffSettings, leaveRequests, leaveContext, balancesOf, cycleOf, leaveFunds, leaveGroupIds, normalizePolicy, policyOf, RULE_MODES } from '../leave.js';
 
 const r = new Hono();
 const SALES_ORDER = ['NSM', 'RSM', 'ASM', 'SS', 'PG', 'SREP', 'SREP_KA'];
@@ -90,12 +91,6 @@ function checkProbationEnd(info) {
 // photo_rules: [{ office, staff, sales }] — bắt buộc chụp ảnh + định vị khi chấm công bằng điện thoại, theo văn phòng
 // (office '' = nhân viên chưa gán văn phòng); staff / sales: áp dụng cho nhân viên văn phòng / đội sales (users.sales_role).
 const checkinSettings = () => jsonSetting('checkin_settings', { start: '08:30', end: '17:30', grace: 10, ip_only: false, ip_rules: [], work_saturday: true, photo_rules: [] });
-const timeoffSettings = async () => {
-  const st = await jsonSetting('timeoff_settings', { group_id: null, annual_days: 12, count_saturday: false });
-  if (!st.group_id) st.group_id = (await get("SELECT id FROM request_groups WHERE name = 'Đề xuất nghỉ phép'"))?.id ?? null;
-  if (!st.early_group_id) st.early_group_id = (await get("SELECT id FROM request_groups WHERE name = 'Đề xuất đi muộn / về sớm'"))?.id ?? null;
-  return st;
-};
 
 async function isHrManager(user) {
   if (user.role === 'admin') return true;
@@ -1170,87 +1165,100 @@ r.get('/hrm/report', async (c) => {
 });
 
 // ================================================================ Timeoff
-function leaveDays(from, to, countSaturday) {
-  if (!from || !to || to < from) return 0;
-  let n = 0;
-  for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`) && n < 400; d.setUTCDate(d.getUTCDate() + 1)) {
-    const dow = d.getUTCDay();
-    if (dow === 0 || (dow === 6 && !countSaturday)) continue;
-    n++;
+// Đơn nghỉ = đề xuất trong nhóm nghỉ (leave_policies); tính ngày × ca, quỹ và luật ở ../leave.js.
+
+/** Bản ghi nghỉ dạng phẳng cho Timeoff / Checkin (mọi nhóm nghỉ). */
+const leaveRecords = (_st, opts = {}) => leaveRequests(opts);
+
+/** Nghỉ trong một ngày (gộp các đơn): { kind, id, session: 'full' | 'am' | 'pm', value }. */
+function leaveOn(leaves, date) {
+  const hits = leaves.flatMap((l) => l.items.filter((i) => i.date === date).map((i) => ({ ...i, l })));
+  if (!hits.length) return null;
+  const value = Math.min(1, hits.reduce((n, h) => n + h.value, 0));
+  const session = value >= 1 ? 'full' : hits.every((h) => h.session === 'am') ? 'am' : hits.every((h) => h.session === 'pm') ? 'pm' : 'full';
+  return { kind: hits[0].l.kind, id: hits[0].l.id, session, value, paid: hits.every((h) => h.l.paid) };
+}
+
+const yearOf = (c) => toInt(c.req.query('year')) || Number(vnDate().slice(0, 4));
+const LEAVE_STATUSES = ['approved', 'pending', 'rejected', 'returned', 'cancelled'];
+
+/** Nhóm nghỉ người dùng được tạo đơn: { id, name, type, color, paid, funds… }. */
+async function leaveGroupsFor(user) {
+  const rows = await all(`SELECT g.id, g.name, g.description, g.visibility, p.*, t.name AS type_name, t.color AS type_color, t.sort AS type_sort
+    FROM leave_policies p JOIN request_groups g ON g.id = p.group_id LEFT JOIN leave_types t ON t.id = p.type_id
+    WHERE g.active = 1 ORDER BY IFNULL(t.sort, 99), g.name`);
+  const out = [];
+  for (const g of rows) {
+    if (g.visibility === 'private' && user.role !== 'admin') {
+      const ok = await get(`SELECT 1 FROM request_group_members m WHERE m.group_id = ? AND (m.user_id = ? OR m.department_id IN
+        (SELECT department_id FROM users WHERE id = ? UNION SELECT department_id FROM user_departments WHERE user_id = ?))`, g.id, user.id, user.id, user.id);
+      if (!ok) continue;
+    }
+    out.push({ ...normalizePolicy(g), id: g.id, name: g.name, description: g.description });
   }
-  return n;
-}
-
-/** Buổi nghỉ trên đề xuất: "Buổi sáng" / "Buổi chiều" = nửa ngày, còn lại cả ngày. */
-export function leaveSession(v) {
-  const s = String(v || '').toLowerCase();
-  return /sáng|sang|\bam\b|morning/.test(s) ? 'am' : /chiều|chieu|\bpm\b|afternoon/.test(s) ? 'pm' : 'full';
-}
-
-/** Leave requests (LDL Request, group configured in Timeoff settings) as flat records. Nửa ngày: trừ 0,5 (tính cho ngày cuối). */
-async function leaveRecords(st, { userId = null, statuses = ['approved', 'pending'], from = null, to = null } = {}) {
-  if (!st.group_id) return [];
-  const where = ['q.group_id = ?', `q.status IN (${statuses.map(() => '?').join(',')})`];
-  const params = [st.group_id, ...statuses];
-  if (userId) { where.push('q.creator_id = ?'); params.push(userId); }
-  const rows = await all(`SELECT q.id, q.title, q.status, q.data, q.creator_id, q.created_at, u.name, u.color, d.name AS department_name
-    FROM requests q JOIN users u ON u.id = q.creator_id LEFT JOIN departments d ON d.id = u.department_id WHERE ${where.join(' AND ')}
-    ORDER BY q.created_at DESC`, ...params);
-  return rows.map((q) => {
-    let data = {};
-    try { data = JSON.parse(q.data || '{}'); } catch { data = {}; }
-    const f = data.from || null;
-    const t = data.to || data.from || null;
-    const session = leaveSession(data.session);
-    const full = leaveDays(f, t, st.count_saturday);
-    return { id: q.id, title: q.title, status: q.status, user_id: q.creator_id, name: q.name, color: q.color, department_name: q.department_name,
-      from: f, to: t, kind: data.kind || 'Nghỉ phép năm', reason: data.reason || '', session, days: session !== 'full' && full > 0 ? full - 0.5 : full, created_at: q.created_at };
-  }).filter((x) => x.from && (!from || x.to >= from) && (!to || x.from <= to));
-}
-
-async function quotaFor(userId, year, st) {
-  const row = await get('SELECT days FROM leave_quotas WHERE user_id = ? AND year = ?', userId, year);
-  return row ? row.days : st.annual_days;
+  return out;
 }
 
 r.get('/timeoff/summary', async (c) => {
   const user = c.get('user');
-  const st = await timeoffSettings();
-  const year = toInt(c.req.query('year')) || Number(vnDate().slice(0, 4));
+  const year = yearOf(c);
   const uid = toInt(c.req.query('user_id')) || user.id;
   if (!(await canSeeUser(user, uid))) throw forbidden();
-  const records = (await leaveRecords(st, { userId: uid, statuses: ['approved', 'pending', 'rejected', 'returned', 'cancelled'] }))
-    .filter((x) => x.from.startsWith(String(year)));
-  const annual = records.filter((x) => x.kind === 'Nghỉ phép năm');
-  const used = annual.filter((x) => x.status === 'approved').reduce((s, x) => s + x.days, 0);
-  const pending = annual.filter((x) => x.status === 'pending').reduce((s, x) => s + x.days, 0);
-  const quota = await quotaFor(uid, year, st);
-  return c.json({ year, quota, used, pending, remaining: quota - used, records, group_id: st.group_id, count_saturday: st.count_saturday });
+  const st = await timeoffSettings();
+  const ctx = await leaveContext();
+  const records = (await leaveRequests({ userId: uid, statuses: LEAVE_STATUSES, ctx })).filter((x) => x.year === year);
+  const funds = await balancesOf(uid, year, { ctx });
+  const pn = funds.find((f) => f.code === 'PN') || { total: st.annual_days, used: 0, pending: 0, remaining: st.annual_days };
+  const cyc = cycleOf(vnDate(), st.cycle_start_day);
+  return c.json({
+    year, funds, quota: pn.total, used: pn.used, pending: pn.pending, remaining: pn.remaining,
+    available: Math.max(0, Math.round((funds.reduce((n, f) => n + f.remaining - f.pending, 0)) * 100) / 100),
+    cycle: { ...cyc, approved: records.filter((x) => x.status === 'approved' && x.from >= cyc.start && x.from <= cyc.end).length },
+    records, groups: await leaveGroupsFor(user), group_id: st.group_id, count_saturday: st.count_saturday,
+  });
 });
 
 r.get('/timeoff/calendar', async (c) => {
-  const st = await timeoffSettings();
   const month = /^\d{4}-\d{2}$/.test(c.req.query('month') || '') ? c.req.query('month') : vnDate().slice(0, 7);
-  const recs = await leaveRecords(st, { from: `${month}-01`, to: `${month}-31` });
-  return c.json({ month, items: recs.map(({ reason, ...x }) => x) });
+  const recs = await leaveRequests({ from: `${month}-01`, to: `${month}-31` });
+  return c.json({ month, items: recs.map(({ reason, alloc, warnings, ...x }) => x) });
 });
 
+/** Quỹ ngày nghỉ của mọi nhân sự trong năm (một lần đọc sổ cái + đơn, không truy vấn theo từng người). */
 r.get('/timeoff/balances', async (c) => {
   await requireHr(c);
   const st = await timeoffSettings();
-  const year = toInt(c.req.query('year')) || Number(vnDate().slice(0, 4));
-  const users = await all(`SELECT u.id, u.name, u.color, d.name AS department_name, lq.days AS quota FROM users u
-    LEFT JOIN departments d ON d.id = u.department_id LEFT JOIN leave_quotas lq ON lq.user_id = u.id AND lq.year = ?
-    WHERE u.active = 1 AND u.role <> 'guest' ORDER BY u.name COLLATE NOCASE`, year);
-  const recs = (await leaveRecords(st, { statuses: ['approved'] })).filter((x) => x.from.startsWith(String(year)) && x.kind === 'Nghỉ phép năm');
-  const used = {};
-  for (const x of recs) used[x.user_id] = (used[x.user_id] || 0) + x.days;
-  return c.json({ year, annual_days: st.annual_days, items: users.map((u) => {
-    const quota = u.quota ?? st.annual_days;
-    return { ...u, quota, used: used[u.id] || 0, remaining: quota - (used[u.id] || 0) };
-  }) });
+  const year = yearOf(c);
+  const funds = (await leaveFunds()).filter((f) => f.active);
+  const users = await all(`SELECT u.id, u.name, u.color, d.name AS department_name FROM users u LEFT JOIN departments d ON d.id = u.department_id
+    WHERE u.active = 1 AND u.role <> 'guest' ORDER BY u.name COLLATE NOCASE`);
+  const ledger = await all('SELECT user_id, fund_id, kind, SUM(delta) AS s FROM leave_ledger WHERE year = ? GROUP BY user_id, fund_id, kind', year);
+  const recs = (await leaveRequests({ statuses: ['approved', 'pending'] })).filter((x) => x.year === year);
+  const r2 = (n) => Math.round(n * 100) / 100;
+  return c.json({ year, annual_days: st.annual_days, funds: funds.map((f) => ({ id: f.id, code: f.code, name: f.name, annual_days: f.annual_days })),
+    items: users.map((u) => {
+      const mine = recs.filter((x) => x.user_id === u.id);
+      const by = Object.fromEntries(funds.map((f) => {
+        const g = ledger.find((x) => x.user_id === u.id && x.fund_id === f.id && x.kind === 'grant');
+        const adj = ledger.filter((x) => x.user_id === u.id && x.fund_id === f.id && x.kind !== 'grant').reduce((n, x) => n + x.s, 0);
+        const total = r2((g ? g.s : f.annual_days) + adj);
+        const used = r2(mine.filter((x) => x.status === 'approved').reduce((n, x) => n + (x.alloc[f.code] || 0), 0));
+        const pending = r2(mine.filter((x) => x.status === 'pending').reduce((n, x) => n + (x.alloc[f.code] || 0), 0));
+        return [f.code, { granted: r2(g ? g.s : f.annual_days), adjusted: r2(adj), total, used, pending, remaining: r2(total - used) }];
+      }));
+      const pn = by.PN || { total: st.annual_days, used: 0, remaining: st.annual_days };
+      return { ...u, funds: by, quota: pn.total, used: pn.used, remaining: pn.remaining,
+        unpaid: r2(mine.filter((x) => x.status === 'approved' && !x.paid).reduce((n, x) => n + x.days, 0)) };
+    }) });
 });
 
+const fundByCode = async (code) => {
+  const f = await get('SELECT * FROM leave_funds WHERE code = ?', String(code || 'PN').toUpperCase());
+  if (!f) throw badRequest('Quỹ ngày nghỉ không tồn tại');
+  return f;
+};
+
+/** Cấp quỹ năm cho một người (thay số cấp cũ của quỹ đó). */
 r.put('/timeoff/quota', async (c) => {
   await requireHr(c);
   const b = await jsonBody(c);
@@ -1258,7 +1266,148 @@ r.put('/timeoff/quota', async (c) => {
   const year = toInt(b.year);
   const days = Number(b.days);
   if (!uid || !year || !(days >= 0 && days <= 365)) throw badRequest('Dữ liệu không hợp lệ');
-  await run('INSERT INTO leave_quotas(user_id, year, days) VALUES (?,?,?) ON CONFLICT DO UPDATE SET days = excluded.days', uid, year, days);
+  const f = await fundByCode(b.fund);
+  await batch([
+    ["DELETE FROM leave_ledger WHERE user_id = ? AND fund_id = ? AND year = ? AND kind = 'grant'", [uid, f.id, year]],
+    ["INSERT INTO leave_ledger(user_id, fund_id, year, kind, delta, note, created_by) VALUES (?,?,?, 'grant', ?, ?, ?)", [uid, f.id, year, days, `Cấp quỹ ${f.name} năm ${year}`, c.get('user').id]],
+  ]);
+  if (f.code === 'PN') await run('INSERT INTO leave_quotas(user_id, year, days) VALUES (?,?,?) ON CONFLICT DO UPDATE SET days = excluded.days', uid, year, days);
+  return c.json({ ok: true });
+});
+
+/** Điều chỉnh quỹ (cộng / trừ), bắt buộc ghi lý do — VD cộng nghỉ bù sau khi làm thêm ngày lễ. */
+r.post('/timeoff/adjust', async (c) => {
+  await requireHr(c);
+  const b = await jsonBody(c);
+  const uid = toInt(b.user_id);
+  const year = toInt(b.year) || Number(vnDate().slice(0, 4));
+  const delta = Number(String(b.delta ?? '').replace(',', '.'));
+  const note = String(b.note || '').trim().slice(0, 500);
+  if (!uid || !(await get('SELECT 1 FROM users WHERE id = ?', uid))) throw badRequest('Nhân sự không tồn tại');
+  if (!delta || Math.abs(delta) > 365) throw badRequest('Số ngày điều chỉnh không hợp lệ');
+  if (!note) throw badRequest('Vui lòng nhập lý do điều chỉnh');
+  const f = await fundByCode(b.fund);
+  await run("INSERT INTO leave_ledger(user_id, fund_id, year, kind, delta, note, created_by) VALUES (?,?,?, 'adjust', ?, ?, ?)", uid, f.id, year, delta, note, c.get('user').id);
+  await audit(c.get('user').id, 'timeoff.adjust', `Điều chỉnh quỹ ${f.name} ${delta > 0 ? '+' : ''}${delta} ngày cho #${uid}: ${note}`);
+  return c.json({ ok: true });
+});
+
+/** Sổ cái quỹ của một người: cấp, điều chỉnh và các đơn đã trừ. */
+r.get('/timeoff/ledger', async (c) => {
+  const user = c.get('user');
+  const uid = toInt(c.req.query('user_id')) || user.id;
+  if (!(await canSeeUser(user, uid))) throw forbidden();
+  const year = yearOf(c);
+  const rows = await all(`SELECT l.id, l.kind, l.delta, l.note, l.created_at, f.code, f.name AS fund_name, u.name AS by_name FROM leave_ledger l
+    JOIN leave_funds f ON f.id = l.fund_id LEFT JOIN users u ON u.id = l.created_by WHERE l.user_id = ? AND l.year = ? ORDER BY l.created_at, l.id`, uid, year);
+  const used = (await leaveRequests({ userId: uid, statuses: ['approved'] })).filter((x) => x.year === year)
+    .flatMap((x) => Object.entries(x.alloc).map(([code, d]) => ({ kind: 'request', request_id: x.id, code, delta: -d, note: x.title, created_at: x.from })));
+  return c.json({ year, items: [...rows, ...used].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))) });
+});
+
+// ---------------- cấu hình (quản trị viên): loại phép, quỹ, ca làm, cấu hình nhóm nghỉ
+r.get('/timeoff/config', async (c) => {
+  const st = await timeoffSettings();
+  await leaveGroupIds(); // tạo cấu hình mặc định cho nhóm nghỉ phép cũ nếu chưa có
+  const groups = await all(`SELECT g.id, g.name, g.description, g.active, g.flow, g.manager_approval, g.sla_hours, p.*,
+      (SELECT COUNT(*) FROM requests q WHERE q.group_id = g.id) AS request_count
+    FROM leave_policies p JOIN request_groups g ON g.id = p.group_id ORDER BY g.name`);
+  return c.json({
+    settings: st,
+    types: await all('SELECT * FROM leave_types ORDER BY sort, id'),
+    funds: await leaveFunds(),
+    shifts: await all('SELECT * FROM work_shifts ORDER BY sort, start_time, id'),
+    groups: groups.map((g) => ({ ...normalizePolicy(g), id: g.id, name: g.name, description: g.description, active: !!g.active, flow: g.flow,
+      manager_approval: !!g.manager_approval, sla_hours: g.sla_hours, request_count: g.request_count })),
+  });
+});
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const cleanName = (v, max = 80) => String(v || '').trim().slice(0, max);
+
+/** Thay danh sách theo mảng gửi lên: dòng có id → sửa, không id → thêm, dòng không còn trong mảng → xoá (hoặc tắt nếu đang dùng). */
+async function syncList(table, rows, toRow, inUse) {
+  const cur = await all(`SELECT id FROM ${table}`);
+  const keep = new Set(rows.filter((x) => toInt(x.id)).map((x) => toInt(x.id)));
+  for (const x of cur) {
+    if (keep.has(x.id)) continue;
+    if (inUse && (await inUse(x.id))) await run(`UPDATE ${table} SET active = 0 WHERE id = ?`, x.id);
+    else await run(`DELETE FROM ${table} WHERE id = ?`, x.id);
+  }
+  for (const [i, x] of rows.entries()) {
+    const v = { ...toRow(x), sort: i + 1 };
+    const cols = Object.keys(v);
+    if (toInt(x.id) && cur.some((y) => y.id === toInt(x.id))) await run(`UPDATE ${table} SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...cols.map((k) => v[k]), toInt(x.id));
+    else await run(`INSERT INTO ${table}(${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, ...cols.map((k) => v[k]));
+  }
+}
+
+r.put('/timeoff/types', requireAdmin, async (c) => {
+  const rows = (await jsonBody(c)).items;
+  if (!Array.isArray(rows) || !rows.length || rows.length > 30) throw badRequest('Danh sách loại phép không hợp lệ');
+  if (rows.some((x) => !cleanName(x.name))) throw badRequest('Loại phép cần có tên');
+  await syncList('leave_types', rows, (x) => ({ name: cleanName(x.name), color: HEX.test(x.color || '') ? x.color : null }));
+  await audit(c.get('user').id, 'timeoff.types', 'Cập nhật loại phép');
+  return c.json(await all('SELECT * FROM leave_types ORDER BY sort, id'));
+});
+
+r.put('/timeoff/funds', requireAdmin, async (c) => {
+  const rows = (await jsonBody(c)).items;
+  if (!Array.isArray(rows) || rows.length > 20) throw badRequest('Danh sách quỹ không hợp lệ');
+  const codes = rows.map((x) => String(x.code || '').trim().toUpperCase());
+  if (codes.some((x) => !/^[A-Z0-9_]{1,10}$/.test(x))) throw badRequest('Mã quỹ chỉ gồm chữ in hoa / số, tối đa 10 ký tự');
+  if (new Set(codes).size !== codes.length) throw badRequest('Mã quỹ bị trùng');
+  if (rows.some((x) => !cleanName(x.name) || !(Number(x.annual_days) >= 0 && Number(x.annual_days) <= 365))) throw badRequest('Quỹ cần có tên và số ngày cấp mỗi năm 0–365');
+  await syncList('leave_funds', rows, (x) => ({ code: String(x.code).trim().toUpperCase(), name: cleanName(x.name), annual_days: Number(x.annual_days), active: x.active === false ? 0 : 1 }),
+    async (id) => !!(await get('SELECT 1 FROM leave_ledger WHERE fund_id = ?', id)));
+  await audit(c.get('user').id, 'timeoff.funds', 'Cập nhật quỹ ngày nghỉ');
+  return c.json(await leaveFunds());
+});
+
+r.put('/timeoff/shifts', requireAdmin, async (c) => {
+  const rows = (await jsonBody(c)).items;
+  const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!Array.isArray(rows) || !rows.length || rows.length > 10) throw badRequest('Cần 1–10 ca làm');
+  if (rows.some((x) => !cleanName(x.name) || !HM.test(x.start_time || '') || !HM.test(x.end_time || '') || !(Number(x.value) > 0 && Number(x.value) <= 1))) {
+    throw badRequest('Ca làm cần tên, giờ bắt đầu / kết thúc (HH:MM) và số công 0–1');
+  }
+  await syncList('work_shifts', rows, (x) => ({ name: cleanName(x.name), start_time: x.start_time, end_time: x.end_time, value: Number(x.value), active: x.active === false ? 0 : 1 }),
+    async () => true); // ca đã có trong đơn cũ: chỉ tắt, không xoá
+  await audit(c.get('user').id, 'timeoff.shifts', 'Cập nhật ca làm');
+  return c.json(await all('SELECT * FROM work_shifts ORDER BY sort, start_time, id'));
+});
+
+/** Gắn / sửa cấu hình nghỉ cho một nhóm đề xuất. */
+r.put('/timeoff/policies/:gid', requireAdmin, async (c) => {
+  const gid = toInt(c.req.param('gid'));
+  if (!(await get('SELECT 1 FROM request_groups WHERE id = ?', gid))) throw notFound('Nhóm đề xuất không tồn tại');
+  const b = await jsonBody(c);
+  const typeId = toInt(b.type_id);
+  if (typeId && !(await get('SELECT 1 FROM leave_types WHERE id = ?', typeId))) throw badRequest('Loại phép không tồn tại');
+  const known = (await leaveFunds()).map((f) => f.code);
+  const funds = [...new Set((Array.isArray(b.funds) ? b.funds : []).map((x) => String(x).toUpperCase()))].filter((x) => known.includes(x));
+  const optNum = (v, lo, hi, int = true) => {
+    if (v === '' || v === null || v === undefined) return null;
+    const n = int ? toInt(v) : Number(String(v).replace(',', '.'));
+    if (n === null || Number.isNaN(n) || n < lo || n > hi) throw badRequest('Giá trị luật nhóm không hợp lệ');
+    return n;
+  };
+  const v = {
+    type_id: typeId, code: cleanName(b.code, 12) || null, color: HEX.test(b.color || '') ? b.color : null, paid: b.paid === false ? 0 : 1, funds: JSON.stringify(funds),
+    limit_balance: b.limit_balance ? 1 : 0, rule_mode: RULE_MODES.includes(b.rule_mode) ? b.rule_mode : 'warn',
+    min_advance_days: optNum(b.min_advance_days, -365, 365), max_days: optNum(b.max_days, 0.5, 30, false), max_per_cycle: optNum(b.max_per_cycle, 1, 100),
+    confirm: b.confirm ? 1 : 0, allow_proxy: b.allow_proxy === false ? 0 : 1,
+  };
+  const cols = Object.keys(v);
+  await run(`INSERT INTO leave_policies(group_id, ${cols.join(', ')}) VALUES (?, ${cols.map(() => '?').join(', ')})
+    ON CONFLICT(group_id) DO UPDATE SET ${cols.map((k) => `${k} = excluded.${k}`).join(', ')}`, gid, ...cols.map((k) => v[k]));
+  await audit(c.get('user').id, 'timeoff.policy', `Cấu hình nhóm nghỉ #${gid}`);
+  return c.json(await policyOf(gid));
+});
+
+/** Bỏ cấu hình nghỉ (nhóm trở lại thành nhóm đề xuất thường; đơn cũ không bị xoá). */
+r.delete('/timeoff/policies/:gid', requireAdmin, async (c) => {
+  await run('DELETE FROM leave_policies WHERE group_id = ?', toInt(c.req.param('gid')));
   return c.json({ ok: true });
 });
 
@@ -1270,8 +1419,12 @@ r.put('/timeoff/settings', requireAdmin, async (c) => {
   const days = Number(b.annual_days);
   const eg = toInt(b.early_group_id);
   if (eg && !(await get('SELECT 1 FROM request_groups WHERE id = ?', eg))) throw badRequest('Nhóm đề xuất không tồn tại');
-  const next = { group_id: gid, early_group_id: eg || null, annual_days: days >= 0 && days <= 365 ? days : 12, count_saturday: !!b.count_saturday };
+  const cycle = toInt(b.cycle_start_day) || 1;
+  const next = { group_id: gid, early_group_id: eg || null, annual_days: days >= 0 && days <= 365 ? days : 12, count_saturday: !!b.count_saturday,
+    cycle_start_day: Math.min(28, Math.max(1, cycle)), auto_deduct: b.auto_deduct !== false };
   await setSetting('timeoff_settings', JSON.stringify(next));
+  // quỹ Phép năm theo số ngày mặc định
+  await run("UPDATE leave_funds SET annual_days = ? WHERE code = 'PN'", next.annual_days);
   await audit(c.get('user').id, 'timeoff.settings', 'Cập nhật cài đặt LDL Timeoff');
   return c.json(next);
 });
@@ -1390,7 +1543,8 @@ async function earlyRecords(st, { userId = null, from = null, to = null } = {}) 
 
 /** Miễn đi muộn / về sớm khi có nghỉ nửa ngày hoặc đề xuất đi muộn / về sớm đã duyệt cho ngày đó. */
 function excuse(rec, date, leaves, permits) {
-  const half = leaves.find((l) => l.from <= date && l.to >= date && l.session !== 'full' && l.to === date)?.session;
+  const lv = leaveOn(leaves, date);
+  const half = lv && lv.session !== 'full' ? lv.session : null;
   const ps = permits.filter((p) => p.date === date);
   const lateOk = half === 'am' || ps.some((p) => p.type === 'late');
   const earlyOk = half === 'pm' || ps.some((p) => p.type === 'early');
@@ -1415,14 +1569,14 @@ async function monthData(uid, month, st) {
     const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
     const workday = dow !== 0 && (dow !== 6 || st.work_saturday);
     const rec = map[date] || null;
-    const leave = leaves.find((l) => l.from <= date && l.to >= date) || null;
-    const half = leave && leave.session !== 'full' && leave.to === date ? leave.session : null;
+    const leave = leaveOn(leaves, date);
+    const half = leave && leave.session !== 'full' ? leave.session : null;
     let status = 'off';
     if (rec?.check_in_at) { status = rec.late_minutes > 0 ? 'late' : 'ok'; worked++; hours += rec.hours || 0; if (rec.late_minutes > 0) late++; if (half && workday) leaveCount += 0.5; }
     else if (leave && workday) { status = 'leave'; leaveCount += half ? 0.5 : 1; }
     else if (workday && date < today) { status = 'absent'; absent++; }
     else if (workday) status = 'upcoming';
-    days.push({ date, dow, workday, status, record: rec, leave: leave ? { kind: leave.kind, id: leave.id, session: half || 'full' } : null,
+    days.push({ date, dow, workday, status, record: rec, leave: leave ? { kind: leave.kind, id: leave.id, session: half || 'full', paid: leave.paid } : null,
       permits: permits.filter((p) => p.date === date).map((p) => ({ id: p.id, kind: p.kind, from: p.time_from, to: p.time_to })) });
   }
   return { month, days, summary: { worked, late, absent, leave: leaveCount, hours: Math.round(hours * 100) / 100 } };
@@ -1448,8 +1602,8 @@ r.get('/checkin/team', async (c) => {
   const leaves = await leaveRecords(tst, { statuses: ['approved'], from: date, to: date });
   const permits = await earlyRecords(tst, { from: date, to: date });
   const byUser = Object.fromEntries(recs.map((x) => [x.user_id, excuse(evaluate(x, st), date, leaves.filter((l) => l.user_id === x.user_id), permits.filter((p) => p.user_id === x.user_id))]));
-  const label = (l) => (l ? `${l.kind}${l.session !== 'full' && l.to === date ? ` (${l.session === 'am' ? 'buổi sáng' : 'buổi chiều'})` : ''}` : null);
-  return c.json({ date, is_hr: hr, items: users.map((u) => ({ ...u, record: byUser[u.id] || null, leave: label(leaves.find((l) => l.user_id === u.id)),
+  const label = (l) => (l ? `${l.kind}${l.session !== 'full' ? ` (${l.session === 'am' ? 'buổi sáng' : 'buổi chiều'})` : ''}` : null);
+  return c.json({ date, is_hr: hr, items: users.map((u) => ({ ...u, record: byUser[u.id] || null, leave: label(leaveOn(leaves.filter((l) => l.user_id === u.id), date)),
     permit: permits.filter((p) => p.user_id === u.id).map((p) => `${p.kind} ${p.time_from || ''}${p.time_to ? `–${p.time_to}` : ''}`.trim()).join('; ') || null })) });
 });
 

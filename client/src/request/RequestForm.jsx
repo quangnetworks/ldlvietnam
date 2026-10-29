@@ -6,6 +6,7 @@ import { useApp, useToast } from '../context.jsx';
 import { Field, UserPicker, FileChip, Spinner, Avatar } from '../components/ui.jsx';
 import { useRequestApp, groupByCategory } from './RequestLayout.jsx';
 import GroupGuide from './GroupGuide.jsx';
+import { LeavePicker, LeaveRules } from '../hrm/LeavePicker.jsx';
 import { FieldInput, flowLabel, stepNote } from './fields.jsx';
 import { cx, fmtDateTime } from '../utils.js';
 
@@ -90,12 +91,15 @@ export default function RequestForm() {
   const extra = form.approvers.filter((x) => !fixed.includes(x));
   const planSteps = plan?.steps || [];
   const setData = (k, v) => setForm({ ...form, data: { ...form.data, [k]: v } });
+  // nhóm nghỉ kiểu mới (không có trường Từ ngày / Đến ngày): chọn ngày × ca
+  const shiftPicker = !!group.leave && !group.fields.some((f) => f.key === 'from');
   const submit = async (draft) => {
     setErr('');
     for (const f of group.fields) {
       const v = form.data[f.key];
       if (!draft && f.required && (v === undefined || v === '' || v === null || v === false)) return setErr(`Vui lòng nhập "${f.label}"`);
     }
+    if (!draft && shiftPicker && !(form.data.items || []).length) return setErr('Vui lòng chọn ngày nghỉ');
     if (!draft && !planSteps.length && !fixed.length && !extra.length) return setErr('Vui lòng chọn ít nhất một người duyệt');
     setBusy(true);
     try {
@@ -135,6 +139,12 @@ export default function RequestForm() {
                 <input className="input" value={form.title} placeholder={group.name}
                   onChange={(e) => { const v = e.target.value; setForm({ ...form, title: v.toLowerCase().startsWith(prefix.toLowerCase()) ? v.slice(prefix.length) : v }); }} /></div>
             </Field>
+            {group.leave && <LeaveRules policy={group.leave} />}
+            {shiftPicker && (
+              <Field label="Ngày nghỉ và ca" required hint="Tick ca nghỉ trong ngày; không tick = nghỉ cả ngày. Chủ nhật, ngày lễ không tính.">
+                <LeavePicker shifts={group.shifts} countSaturday={group.leave.count_saturday} value={form.data.items} onChange={(v) => setData('items', v)} />
+              </Field>
+            )}
             {group.fields.map((f) => (
               <Field key={f.key} label={f.label} required={f.required}>
                 <FieldInput field={f} value={form.data[f.key]} onChange={(v) => setData(f.key, v)} users={users} />

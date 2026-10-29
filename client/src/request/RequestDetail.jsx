@@ -12,6 +12,7 @@ import GroupGuide from './GroupGuide.jsx';
 import FileViewer, { InlinePreview } from '../components/FileViewer.jsx';
 import CommentBox, { CommentList } from '../components/CommentBox.jsx';
 import { RequestAssetCard } from '../asset/Finance.jsx';
+import { LeaveSummary } from '../hrm/LeavePicker.jsx';
 
 const DECIDE = {
   approve: { title: 'Chấp thuận đề xuất', btn: 'Chấp thuận', cls: 'btn-success', need: false },
@@ -117,6 +118,7 @@ export default function RequestDetail() {
             <dl className="rq-data">
               {q.fields.map((f) => (<div key={f.key}><dt>{f.label}</dt><dd className="pre">{fieldDisplay(f, q.data[f.key], usersById)}</dd></div>))}
             </dl>
+            {q.data?.leave && <LeaveSummary leave={q.data.leave} shifts={q.leave_shifts} />}
             {q.content && <><h3 className="card-title">Nội dung</h3><div className="pre">{q.content}</div></>}
             <InlinePreview files={q.attachments} title="Xem trước tệp đính kèm" height={560}
               urlOf={(f) => api.url(`/requests/${id}/attachments/${f.id}`)}
