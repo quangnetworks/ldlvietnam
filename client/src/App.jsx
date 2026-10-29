@@ -90,6 +90,7 @@ const CheckinSettings = lazyPage(() => import('./hrm/Checkin.jsx'), 'CheckinSett
 const TimeoffHome = lazyPage(() => import('./hrm/TimeoffList.jsx'), 'TimeoffHome');
 const TimeoffAll = lazyPage(() => import('./hrm/TimeoffList.jsx'), 'TimeoffAll');
 const TimeoffOverview = lazyPage(() => import('./hrm/TimeoffList.jsx'), 'TimeoffOverview');
+const TimeoffReports = lazyPage(() => import('./hrm/TimeoffList.jsx'), 'TimeoffReports');
 const TimeoffCalendar = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffCalendar');
 const TimeoffBalances = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffBalances');
 const TimeoffSettings = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffSettings');
@@ -251,6 +252,7 @@ export default function App() {
         <Route index element={<TimeoffHome />} />
         <Route path="all" element={<TimeoffAll />} />
         <Route path="overview" element={<TimeoffOverview />} />
+        <Route path="reports" element={<TimeoffReports />} />
         <Route path="calendar" element={<TimeoffCalendar />} />
         <Route path="balances" element={<TimeoffBalances />} />
         <Route path="settings" element={<TimeoffSettings />} />

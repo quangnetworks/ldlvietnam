@@ -8,6 +8,9 @@ const dow = (iso) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 const vnToday = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 export const fmtDay = (iso) => (iso ? `${DOW[dow(iso)]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 export const fmtNum = (n) => String(Math.round((Number(n) || 0) * 100) / 100).replace('.', ',');
+const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+/** Số giờ từ a đến b (qua nửa đêm nếu b ≤ a). */
+export const spanHours = (a, b) => { const d = toMin(b) - toMin(a); return (d > 0 ? d : d + 1440) / 60; };
 
 /** Ngày có ca theo cài đặt hiển thị trên client (ngày lễ do server bỏ qua khi gửi). */
 const hasShift = (iso, countSaturday) => dow(iso) !== 0 && (dow(iso) !== 6 || countSaturday);
@@ -40,7 +43,9 @@ export function LeavePicker({ shifts = [], value = [], onChange, countSaturday =
   const update = (i, patch) => set(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const addDate = (date) => { if (date && !items.some((x) => x.date === date)) set([...items, { date, shifts: [] }]); };
   const last = items[items.length - 1]?.date;
+  const dayHours = shifts.reduce((n, s) => n + spanHours(s.start_time, s.end_time), 0) || 8;
   const valueOf = (x) => {
+    if (x.custom) return x.custom.from && x.custom.to && x.custom.from !== x.custom.to ? Math.min(1, spanHours(x.custom.from, x.custom.to) / dayHours) : 0;
     if (!hasShift(x.date, countSaturday)) return 0;
     const chosen = shifts.filter((s) => x.shifts?.includes(s.id));
     if (!chosen.length || chosen.length === shifts.length) return 1;
@@ -59,12 +64,22 @@ export function LeavePicker({ shifts = [], value = [], onChange, countSaturday =
     <div className="lv-picker">
       {items.length === 0 && <p className="muted small">Chưa chọn ngày nghỉ. Thêm ngày bắt đầu hoặc một khoảng ngày.</p>}
       {items.map((x, i) => {
-        const off = !hasShift(x.date, countSaturday);
+        const off = !x.custom && !hasShift(x.date, countSaturday);
         return (
           <div key={x.date} className={cx('lv-row', off && 'off')}>
             <input type="date" className="input input-sm" value={x.date} onChange={(e) => e.target.value && !items.some((y, j) => j !== i && y.date === e.target.value) && update(i, { date: e.target.value })} />
             <span className="lv-dow">{DOW[dow(x.date)]}</span>
-            {off ? <span className="muted small">Ngày không có ca — không tính</span> : (
+            <label className="lv-mode" title="Ca làm thực tế: tự nhập giờ (ca đêm, ca không đều)"><input type="checkbox" checked={!!x.custom}
+              onChange={(e) => update(i, e.target.checked ? { custom: { from: '08:00', to: '12:00' }, shifts: [] } : { custom: undefined })} /> Giờ thực tế</label>
+            {x.custom ? (
+              <span className="lv-custom">
+                <input type="time" className="input input-sm" aria-label="Từ giờ" value={x.custom.from} onChange={(e) => update(i, { custom: { ...x.custom, from: e.target.value } })} />
+                <span>→</span>
+                <input type="time" className="input input-sm" aria-label="Đến giờ" value={x.custom.to} onChange={(e) => update(i, { custom: { ...x.custom, to: e.target.value } })} />
+                {x.custom.to && x.custom.from && x.custom.to <= x.custom.from && <small className="muted">(qua đêm)</small>}
+                <small className="muted">{fmtNum(valueOf(x))} ngày</small>
+              </span>
+            ) : off ? <span className="muted small">Ngày không có ca — không tính</span> : (
               <div className="lv-shifts">
                 {shifts.map((s) => (
                   <label key={s.id} className={cx('lv-shift', x.shifts?.includes(s.id) && 'on')}>
@@ -116,7 +131,7 @@ export function LeaveSummary({ leave, shifts = [], state, onConfirm }) {
       <ul className="lv-days">
         {leave.items.map((i) => (
           <li key={i.date}><span>{fmtDay(i.date)}</span>
-            <small className="muted">{i.shifts?.length ? i.shifts.map((id) => (byId[id] ? `${byId[id].name} ${byId[id].start_time}–${byId[id].end_time}` : `Ca #${id}`)).join(' · ') : 'Cả ngày'}</small>
+            <small className="muted">{i.custom ? `Giờ thực tế ${i.custom.from}–${i.custom.to}${i.custom.to <= i.custom.from ? ' (qua đêm)' : ''}` : i.shifts?.length ? i.shifts.map((id) => (byId[id] ? `${byId[id].name} ${byId[id].start_time}–${byId[id].end_time}` : `Ca #${id}`)).join(' · ') : 'Cả ngày'}</small>
             {i.value < 1 && <span className="badge">{fmtNum(i.value)}</span>}</li>
         ))}
       </ul>

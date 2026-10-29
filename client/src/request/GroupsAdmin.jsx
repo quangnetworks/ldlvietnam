@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  Search, ChevronDown, Pencil, Plus, Trash2, ArrowUp, ArrowDown, User, Users, Copy, BookOpen, Upload, FileText, Workflow, Printer, ListOrdered, Boxes,
+  Search, ChevronDown, Pencil, Plus, Trash2, ArrowUp, ArrowDown, User, Users, Copy, BookOpen, Upload, FileText, Workflow, Printer, ListOrdered, Boxes, FileSpreadsheet,
   Lock, Globe, X, Zap,
 } from 'lucide-react';
 import { api, toFormData } from '../api.js';
@@ -12,6 +12,24 @@ import { useDebounced } from '../components/shell.jsx';
 import { fmtDateTime, cx } from '../utils.js';
 import { useRequestApp, groupByCategory } from './RequestLayout.jsx';
 import { FIELD_TYPES, FieldInput, FLOWS, flowLabel } from './fields.jsx';
+import { TEMPLATE_KEYS } from './docxTemplate.js';
+
+/** Trường tuỳ chỉnh từ Excel (như Base): Tên trường | Kiểu | Bắt buộc | Lựa chọn — dòng đầu là tiêu đề. */
+const TYPE_WORDS = [['textarea', /doan|nhieu dong|textarea/], ['money', /tien|money/], ['number', /so|number/], ['date', /ngay|date/], ['time', /gio|time/],
+  ['select', /lua chon|chon|select|danh sach/], ['checkbox', /danh dau|checkbox|co\/khong/], ['user', /nguoi|user|nhan su/], ['text', /.*/]];
+async function fieldsFromExcel(file) {
+  const { default: readXlsx } = await import('read-excel-file/browser');
+  const rows = (await readXlsx(file)).filter((r) => r.some((c) => String(c ?? '').trim()));
+  const body = rows.slice(1).filter((r) => String(r[0] ?? '').trim());
+  if (!body.length) throw new Error('File không có trường nào (dòng 2 trở đi, cột A = Tên trường)');
+  return body.slice(0, 40).map((r, i) => {
+    const t = foldVi(String(r[1] ?? '')).trim();
+    const type = t ? TYPE_WORDS.find(([, re]) => re.test(t))[0] : 'text';
+    const options = String(r[3] ?? '').split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
+    return { key: `x${Date.now() % 100000}${i}`, label: String(r[0]).trim(), type: type === 'select' && !options.length ? 'text' : type,
+      required: /^(co|x|yes|1|true|bat buoc)$/.test(foldVi(String(r[2] ?? '')).trim()), options: type === 'select' ? options : undefined };
+  });
+}
 import { GroupTools } from './GroupTools.jsx';
 import { TEMPLATES, TEMPLATE_CATEGORIES } from './templates.js';
 
@@ -272,7 +290,7 @@ export function GroupEditor() {
     try {
       const body = { ...g, fields: g.fields.map((f) => ({ ...f, options: f.type === 'select' ? (Array.isArray(f.options) ? f.options : String(f.options || '').split('\n')) : undefined })) };
       const gid = id && id !== 'new' ? (await api.put(`/request-groups/${id}`, body), id) : (await api.post('/request-groups', body)).id;
-      for (const kind of ['form', 'process']) {
+      for (const kind of ['form', 'process', 'print']) {
         const list = pending.filter((p) => p.kind === kind).map((p) => p.file);
         if (list.length) await api.post(`/request-groups/${gid}/files`, toFormData({ kind }, list));
       }
@@ -307,7 +325,13 @@ export function GroupEditor() {
           </div>
           <div className="card">
             <div className="row between"><h3 className="card-title">Biểu mẫu ({g.fields.length} trường)</h3>
-              <button className="btn btn-sm" onClick={() => setG({ ...g, fields: [...g.fields, { key: `f${Date.now() % 100000}`, label: '', type: 'text', required: false }] })}><Plus size={14} /> Thêm trường</button></div>
+              <span className="row gap-xs">
+                <label className="btn btn-sm" title="Cột: Tên trường | Kiểu (văn bản, số, tiền, ngày, giờ, lựa chọn, đánh dấu, người dùng) | Bắt buộc (Có/Không) | Lựa chọn (cách nhau bằng ;)"><FileSpreadsheet size={14} /> Nhập từ Excel
+                  <input type="file" accept=".xlsx" hidden onChange={async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+                    try { const add = await fieldsFromExcel(file); setG({ ...g, fields: [...g.fields.filter((x) => x.label), ...add] }); toast(`Đã thêm ${add.length} trường từ Excel`); } catch (err) { toast(err.message, 'error'); } }} /></label>
+                <button className="btn btn-sm" onClick={() => setG({ ...g, fields: [...g.fields, { key: `f${Date.now() % 100000}`, label: '', type: 'text', required: false }] })}><Plus size={14} /> Thêm trường</button>
+              </span></div>
+            {(g.files || []).some((f) => f.kind === 'print') || pending.some((p) => p.kind === 'print') ? <p className="muted small">Mẫu in tự động: chỗ điền dạng {'{{tên_trường}}'} — {TEMPLATE_KEYS}.</p> : null}
             {g.fields.map((f, i) => (
               <div key={f.key + i} className="field-row">
                 <div className="field-row-main">
@@ -336,7 +360,7 @@ export function GroupEditor() {
             <Field label="Hướng dẫn thực hiện">
               <RichEditor value={g.guide || ''} onChange={set('guide')} minHeight={100} placeholder="Ví dụ: Bước 1 — tải biểu mẫu, điền đầy đủ; Bước 2 — đính kèm chứng từ; Bước 3 — gửi trước 3 ngày…" />
             </Field>
-            {[['form', 'Biểu mẫu', FileText], ['process', 'Quy trình / hướng dẫn', Workflow]].map(([kind, label, Icon]) => {
+            {[['form', 'Biểu mẫu', FileText], ['process', 'Quy trình / hướng dẫn', Workflow], ['print', 'Mẫu in tự động (docx)', Printer]].map(([kind, label, Icon]) => {
               const saved = (g.files || []).filter((f) => f.kind === kind);
               const staged = pending.filter((p) => p.kind === kind);
               return (

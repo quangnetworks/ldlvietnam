@@ -11,6 +11,7 @@ import { useTimeoffMeta, GroupMark, groupColor, STAGE } from './timeoffMeta.jsx'
 
 /** Giờ của ca: "8:00-12:00 · 13:00-17:00"; không chọn ca = "Cả ngày". */
 function shiftText(item, shifts) {
+  if (item?.custom) return `${item.custom.from.replace(/^0/, '')}-${item.custom.to.replace(/^0/, '')}`;
   if (!item?.shifts?.length) return 'Cả ngày';
   return item.shifts.map((id) => shifts.find((s) => s.id === id)).filter(Boolean).map((s) => `${s.start_time.replace(/^0/, '')}-${s.end_time.replace(/^0/, '')}`).join(' · ');
 }
@@ -350,6 +351,91 @@ export function TimeoffOverview() {
             </tbody>
           </table>
           {rows.length > 40 && <div className="to-foot"><Pagination page={page} total={rows.length} limit={40} onChange={setPage} /></div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Báo cáo (Base Timeoff › Báo cáo / Thống kê)
+const REPORT_TABS = [['overview', 'Tổng quan'], ['type', 'Theo loại'], ['group', 'Theo nhóm'], ['user', 'Theo nhân sự']];
+function ReportTable({ rows, first, extra }) {
+  const max = Math.max(1, ...rows.map((r) => r.days));
+  if (!rows.length) return <Empty title="Không có đề xuất nghỉ trong khoảng này" />;
+  return (
+    <div className="table-wrap"><table className="table to-report">
+      <thead><tr><th>{first}</th>{extra && <th>{extra[0]}</th>}<th className="num">Đề xuất</th><th className="num">Đã duyệt</th><th className="num">Chờ duyệt</th><th className="num">Từ chối / huỷ</th>
+        <th className="num">Số người</th><th style={{ minWidth: 200 }}>Số ngày nghỉ</th><th className="num">Có lương</th><th className="num">Không lương</th></tr></thead>
+      <tbody>{rows.map((r) => (
+        <tr key={r.key}>
+          <td><span className="row gap-xs">{r.color && <i className="lv-dot" style={{ background: r.color }} />}<b>{r.label}</b></span></td>
+          {extra && <td className="muted">{r[extra[1]] || '—'}</td>}
+          <td className="num">{r.requests}</td><td className="num">{r.approved}</td><td className="num">{r.pending}</td><td className="num">{r.rejected}</td><td className="num">{r.people}</td>
+          <td><div className="to-bar"><span style={{ width: `${(r.days / max) * 100}%`, background: r.color || 'var(--blue)' }} /><b>{fmtNum(r.days)}</b></div></td>
+          <td className="num">{fmtNum(r.paid)}</td><td className="num">{r.unpaid ? fmtNum(r.unpaid) : '—'}</td>
+        </tr>))}</tbody>
+    </table></div>
+  );
+}
+
+export function TimeoffReports() {
+  const meta = useTimeoffMeta();
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const [tab, setTab] = useState('overview');
+  const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
+  const [to, setTo] = useState(today);
+  const [gid, setGid] = useState('');
+  const [scope, setScope] = useState('all');
+  const [data, , loading, error] = useFetch(() => api.get('/timeoff/report', { from, to, group_id: gid || undefined, role: scope }), [from, to, gid, scope]);
+  const preset = (k) => {
+    const d = new Date(`${today}T00:00:00Z`);
+    if (k === 'month') { setFrom(`${today.slice(0, 7)}-01`); setTo(today); }
+    if (k === 'last') {
+      setFrom(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 10));
+      setTo(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 0)).toISOString().slice(0, 10));
+    }
+    if (k === 'year') { setFrom(`${today.slice(0, 4)}-01-01`); setTo(today); }
+  };
+  const days = data ? Object.entries(data.by_day).sort() : [];
+  const dayMax = Math.max(1, ...days.map(([, v]) => v));
+  return (
+    <div className="page to-page">
+      <div className="page-head"><h1>Báo cáo đề xuất nghỉ</h1>
+        <a className="btn" href={api.url('/timeoff/export', { kind: 'summary', from, to, group_id: gid || undefined, role: scope })}><Download size={15} /> Xuất tổng hợp ngày nghỉ</a></div>
+      <div className="toolbar wrap">
+        <input className="input input-sm" type="date" aria-label="Từ ngày" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+        <span>→</span>
+        <input className="input input-sm" type="date" aria-label="Đến ngày" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} />
+        <button className="btn btn-sm" onClick={() => preset('month')}>Tháng này</button>
+        <button className="btn btn-sm" onClick={() => preset('last')}>Tháng trước</button>
+        <button className="btn btn-sm" onClick={() => preset('year')}>Năm nay</button>
+        <select className="input input-sm" value={gid} onChange={(e) => setGid(e.target.value)} aria-label="Nhóm"><option value="">Tất cả nhóm</option>{(meta.groups || []).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
+        <select className="input input-sm" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Phạm vi"><option value="all">Tất cả (trong phạm vi được xem)</option><option value="managed">Nhân sự tôi quản lý</option></select>
+      </div>
+      <div className="to-tabs card-tabs">{REPORT_TABS.map(([k, l]) => <button key={k} type="button" className={cx('tab', tab === k && 'active')} onClick={() => setTab(k)}>{l.toUpperCase()}</button>)}</div>
+      {error ? <div className="alert alert-error">{error.message}</div> : loading && !data ? <Spinner /> : (
+        <div className="card">
+          {tab === 'overview' && (
+            <>
+              <div className="to-stats">
+                <div className="to-stat"><b>{data.total.requests}</b><span>ĐỀ XUẤT</span><small>đã duyệt {data.total.approved} · chờ {data.total.pending} · từ chối/huỷ {data.total.rejected}</small></div>
+                <div className="to-stat"><b className="text-blue">{fmtNum(data.total.days)}</b><span>NGÀY NGHỈ ĐÃ DUYỆT</span><small>{data.total.people} nhân sự</small></div>
+                <div className="to-stat"><b className="text-green">{fmtNum(data.total.paid)}</b><span>CÓ LƯƠNG</span><small>tính vào ngày công</small></div>
+                <div className="to-stat"><b className="text-red">{fmtNum(data.total.unpaid)}</b><span>KHÔNG LƯƠNG</span><small>trừ khi tính lương</small></div>
+              </div>
+              <h4 className="mt">Ngày nghỉ theo ngày</h4>
+              {!days.length ? <Empty title="Không có ngày nghỉ đã duyệt" /> : (
+                <div className="to-daychart" role="img" aria-label="Số ngày nghỉ theo ngày">
+                  {days.map(([d, v]) => <div key={d} className="to-daycol" title={`${d.split('-').reverse().join('/')}: ${fmtNum(v)} ngày`}><span style={{ height: `${(v / dayMax) * 100}%` }} /><small>{d.slice(8)}</small></div>)}
+                </div>
+              )}
+              <h4 className="mt">Theo loại phép</h4>
+              <ReportTable rows={data.by_type} first="Loại phép" />
+            </>
+          )}
+          {tab === 'type' && <ReportTable rows={data.by_type} first="Loại phép" />}
+          {tab === 'group' && <ReportTable rows={data.by_group} first="Nhóm nghỉ" extra={['Loại phép', 'type']} />}
+          {tab === 'user' && <ReportTable rows={data.by_user} first="Nhân sự" extra={['Phòng ban', 'department']} />}
         </div>
       )}
     </div>

@@ -11,6 +11,7 @@
   "dependencies": {
     "docx-preview": "^0.4.1",
     "dompurify": "^3.4.16",
+    "jszip": "^3.10.2",
     "lucide-react": "^1.47.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.0",

@@ -421,7 +421,8 @@ async function withLeave(group, raw, clean, { userId, requestId = null, strict }
   const policy = group ? await policyOf(group.id) : null;
   if (!policy) return clean;
   const items = Array.isArray(raw?.items)
-    ? raw.items.slice(0, 120).map((i) => ({ date: String(i?.date || ''), shifts: (Array.isArray(i?.shifts) ? i.shifts : []).map(Number).filter(Number.isInteger) }))
+    ? raw.items.slice(0, 120).map((i) => ({ date: String(i?.date || ''), shifts: (Array.isArray(i?.shifts) ? i.shifts : []).map(Number).filter(Number.isInteger),
+      ...(i?.custom ? { custom: { from: String(i.custom.from || ''), to: String(i.custom.to || '') } } : {}) }))
     : undefined;
   const data = { ...clean, ...(items ? { items } : {}) };
   data.leave = await prepareLeave(policy, data, { userId, requestId, strict });
@@ -741,9 +742,27 @@ r.post('/requests/:id/follow', toggle('request_followers'));
 
 // ---------------- comments, activity, attachments
 const COMMENT_SELECT = `SELECT c.*, u.name AS user_name, u.color AS user_color FROM request_comments c LEFT JOIN users u ON u.id = c.user_id`;
+const REACTIONS = ['like', 'love', 'haha', 'wow', 'sad', 'care', 'angry'];
 r.get('/requests/:id/comments', async (c) => {
   const q = await viewable(c);
-  return c.json(await withCommentFiles('request', q.id, await all(`${COMMENT_SELECT} WHERE c.request_id = ? ORDER BY c.id`, q.id)));
+  const list = await withCommentFiles('request', q.id, await all(`${COMMENT_SELECT} WHERE c.request_id = ? ORDER BY c.id`, q.id));
+  const reacts = await all(`SELECT r.comment_id, r.user_id, r.emoji, u.name AS user_name FROM comment_reactions r LEFT JOIN users u ON u.id = r.user_id
+    WHERE r.entity = 'request' AND r.comment_id IN (SELECT id FROM request_comments WHERE request_id = ?)`, q.id);
+  for (const cm of list) cm.reactions = reacts.filter((x) => x.comment_id === cm.id).map(({ comment_id: _, ...x }) => x);
+  return c.json(list);
+});
+/** Cảm xúc trên bình luận (mỗi người một cảm xúc; gửi rỗng = bỏ). */
+r.post('/requests/:id/comments/:cid/react', async (c) => {
+  const user = c.get('user');
+  const q = await viewable(c);
+  const cid = toInt(c.req.param('cid'));
+  if (!(await get('SELECT 1 FROM request_comments WHERE id = ? AND request_id = ?', cid, q.id))) throw notFound('Bình luận không tồn tại');
+  const emoji = String((await jsonBody(c)).emoji || '');
+  if (emoji && !REACTIONS.includes(emoji)) throw badRequest('Cảm xúc không hợp lệ');
+  if (!emoji) await run("DELETE FROM comment_reactions WHERE entity = 'request' AND comment_id = ? AND user_id = ?", cid, user.id);
+  else await run(`INSERT INTO comment_reactions(entity, comment_id, user_id, emoji) VALUES ('request', ?, ?, ?)
+    ON CONFLICT(entity, comment_id, user_id) DO UPDATE SET emoji = excluded.emoji`, cid, user.id, emoji);
+  return c.json({ ok: true });
 });
 r.post('/requests/:id/comments', async (c) => {
   const user = c.get('user');
@@ -1024,7 +1043,8 @@ r.get('/request-groups/:id/plan', async (c) => {
 });
 
 // ---------------- biểu mẫu & quy trình của nhóm đề xuất (quản trị viên tải lên, mọi người xem / tải về)
-const GROUP_FILE_KINDS = ['form', 'process'];
+// print = mẫu in tự động (docx có chỗ điền {{…}}), chỉ nhận .docx
+const GROUP_FILE_KINDS = ['form', 'process', 'print'];
 function groupFiles(groupId) {
   return all(`SELECT f.id, f.kind, f.original_name, f.mime, f.size, f.created_at, u.name AS user_name FROM request_group_files f
     LEFT JOIN users u ON u.id = f.user_id WHERE f.group_id = ? ORDER BY f.kind, f.id`, groupId);
@@ -1040,12 +1060,13 @@ r.post('/request-groups/:id/files', requireAdmin, async (c) => {
   if (!g) throw notFound('Nhóm đề xuất không tồn tại');
   const { fields, files } = await formBody(c);
   const kind = GROUP_FILE_KINDS.includes(fields.kind) ? fields.kind : 'form';
+  if (kind === 'print' && files.some((f) => !/\.docx$/i.test(f.name || ''))) throw badRequest('Mẫu in tự động phải là file Word .docx');
   const stored = await storeFiles(files);
   await batch(stored.map((f) => ['INSERT INTO request_group_files(group_id, kind, filename, original_name, mime, size, user_id) VALUES (?,?,?,?,?,?,?)',
     [id, kind, f.filename, f.original_name, f.mime, f.size, c.get('user').id]]));
   if (stored.length) {
     await logActivity('request_group', id, c.get('user').id, 'files',
-      `Đính kèm ${stored.length} ${kind === 'form' ? 'biểu mẫu' : 'tài liệu quy trình'} cho "${g.name}"`);
+      `Đính kèm ${stored.length} ${{ form: 'biểu mẫu', process: 'tài liệu quy trình', print: 'mẫu in tự động' }[kind]} cho "${g.name}"`);
   }
   return c.json(await groupFiles(id), 201);
 });

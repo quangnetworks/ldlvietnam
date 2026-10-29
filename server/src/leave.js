@@ -77,6 +77,18 @@ export function isLeaveDay(date, st, hol) {
   return dow !== 0 && (dow !== 6 || st.count_saturday) && !hol.has(date);
 }
 
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+/** Số giờ từ a đến b (qua nửa đêm nếu b ≤ a). */
+export const spanHours = (a, b) => { const d = toMin(b) - toMin(a); return (d > 0 ? d : d + 1440) / 60; };
+/** Khoảng phút trong ngày của một mục nghỉ (ca qua đêm tính tới 24:00). */
+function itemRange(it, shiftsById) {
+  if (it.custom) { const a = toMin(it.custom.from); const b = toMin(it.custom.to); return [[a, b > a ? b : 1440]]; }
+  if (!it.shifts?.length) return [[0, 1440]];
+  return it.shifts.map((id) => shiftsById.get(id)).filter(Boolean).map((s) => [toMin(s.start_time), toMin(s.end_time) > toMin(s.start_time) ? toMin(s.end_time) : 1440]);
+}
+const rangesOverlap = (x, y) => x.some(([a, b]) => y.some(([c, d]) => a < d && c < b));
+
 const sessionOf = (shiftList) => {
   if (!shiftList.length) return 'full';
   const am = shiftList.every((s) => s.start_time < '12:00');
@@ -101,9 +113,17 @@ export function expandLeave(data, ctx) {
     const value = chosen.length ? Math.min(1, chosen.reduce((n, s) => n + (s.value || 0), 0) / Math.max(1, totalValue)) : 1;
     out.set(date, { date, shifts: chosen.map((s) => s.id), value: round2(value), session: sessionOf(chosen) });
   };
+  // "Ca làm thực tế": tự nhập giờ (VD ca đêm 18:00 → 06:00 hôm sau); số công = số giờ ÷ giờ công chuẩn của một ngày (các ca tiêu chuẩn)
+  const dayHours = shifts.reduce((n, s) => n + spanHours(s.start_time, s.end_time), 0) || 8;
+  const pushCustom = (date, c) => {
+    if (!isLeaveDay(date, st, hol) && !c.anyDay) return;
+    const h = spanHours(c.from, c.to);
+    out.set(date, { date, shifts: [], custom: { from: c.from, to: c.to }, value: round2(Math.min(1, h / dayHours)), session: c.to <= '13:00' && c.from < c.to ? 'am' : c.from >= '12:00' && c.from < c.to ? 'pm' : 'full' });
+  };
   if (Array.isArray(data?.items)) {
     for (const it of data.items.slice(0, 120)) {
       if (!validDate(it?.date)) continue;
+      if (it.custom && HM.test(it.custom.from || '') && HM.test(it.custom.to || '') && it.custom.from !== it.custom.to) { pushCustom(it.date, { ...it.custom, anyDay: true }); continue; }
       push(it.date, (Array.isArray(it.shifts) ? it.shifts : []).map(Number).filter(Number.isInteger));
     }
   } else if (validDate(data?.from)) {
@@ -239,13 +259,14 @@ export async function prepareLeave(policy, data, { userId, requestId = null, str
   if (!leave.items.length) throw badRequest('Vui lòng chọn ngày nghỉ (ngày có ca làm việc)');
   await assertUnlocked(leave.items);
 
-  // trùng với đơn khác của chính người đó
+  // trùng với đơn khác của chính người đó (so khoảng giờ: ca tiêu chuẩn, giờ tự nhập, cả ngày)
+  const shiftsById = new Map((await all('SELECT id, start_time, end_time FROM work_shifts')).map((s) => [s.id, s]));
   const others = (await leaveRequests({ userId, ctx })).filter((r) => r.id !== requestId);
   for (const it of leave.items) {
     for (const o of others) {
       const x = o.items.find((i) => i.date === it.date);
       if (!x) continue;
-      const overlap = !x.shifts.length || !it.shifts.length || x.shifts.some((s) => it.shifts.includes(s));
+      const overlap = rangesOverlap(itemRange(x, shiftsById), itemRange(it, shiftsById));
       if (overlap) throw badRequest(`Ngày ${fmt(it.date)} đã có đơn nghỉ "${o.title}" (${o.status === 'approved' ? 'đã duyệt' : 'chờ duyệt'})`);
     }
   }

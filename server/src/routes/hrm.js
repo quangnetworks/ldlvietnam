@@ -1454,6 +1454,43 @@ async function leaveList(user, q) {
   return { hr, items, counts, total: filtered.length };
 }
 
+/**
+ * Báo cáo đề xuất nghỉ (Base Timeoff › Báo cáo / Thống kê): trong khoảng ngày, theo loại phép / nhóm / nhân sự.
+ * Phạm vi như danh sách (nhân sự: tất cả; quản lý: cấp dưới + đơn liên quan). Số ngày tính phần nằm trong khoảng.
+ */
+r.get('/timeoff/report', async (c) => {
+  const user = c.get('user');
+  const q = c.req.query();
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(q.from || '') ? q.from : `${vnDate().slice(0, 7)}-01`;
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(q.to || '') ? q.to : vnDate();
+  const { items } = await leaveList(user, { role: q.role || 'all', group_id: q.group_id, from, to });
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const daysIn = (x) => x.items.filter((i) => i.date >= from && i.date <= to).reduce((n, i) => n + i.value, 0);
+  const done = (x) => ['approved', 'to_confirm', 'confirmed'].includes(x.stage);
+  const bucket = (keyOf, labelOf, extra = () => ({})) => {
+    const m = new Map();
+    for (const x of items) {
+      const k = keyOf(x);
+      if (!m.has(k)) m.set(k, { key: k, label: labelOf(x), ...extra(x), requests: 0, approved: 0, pending: 0, rejected: 0, days: 0, paid: 0, unpaid: 0, people: new Set() });
+      const b = m.get(k);
+      b.requests++;
+      if (done(x)) { const d = daysIn(x); b.approved++; b.days += d; b[x.paid ? 'paid' : 'unpaid'] += d; b.people.add(x.user_id); }
+      else if (x.stage === 'pending') b.pending++;
+      else if (['rejected', 'returned', 'cancelled'].includes(x.stage)) b.rejected++;
+    }
+    return [...m.values()].map((b) => ({ ...b, days: r2(b.days), paid: r2(b.paid), unpaid: r2(b.unpaid), people: b.people.size })).sort((a, b) => b.days - a.days || b.requests - a.requests);
+  };
+  const byType = bucket((x) => x.type_id || 0, (x) => x.type_name || 'Khác', (x) => ({ color: x.color_type }));
+  const byGroup = bucket((x) => x.group_id, (x) => x.group_name, (x) => ({ color: x.color_type, type: x.type_name }));
+  const byUser = bucket((x) => x.user_id, (x) => x.name, (x) => ({ color: x.color, department: x.department_name }));
+  const byDay = {};
+  for (const x of items.filter(done)) for (const i of x.items) if (i.date >= from && i.date <= to) byDay[i.date] = r2((byDay[i.date] || 0) + i.value);
+  const total = byType.reduce((t, b) => ({ requests: t.requests + b.requests, approved: t.approved + b.approved, pending: t.pending + b.pending, rejected: t.rejected + b.rejected,
+    days: r2(t.days + b.days), paid: r2(t.paid + b.paid), unpaid: r2(t.unpaid + b.unpaid) }), { requests: 0, approved: 0, pending: 0, rejected: 0, days: 0, paid: 0, unpaid: 0 });
+  total.people = new Set(items.filter(done).map((x) => x.user_id)).size;
+  return c.json({ from, to, total, by_type: byType, by_group: byGroup, by_user: byUser, by_day: byDay });
+});
+
 /** Nhóm nghỉ người dùng tạo được (menu trái của Timeoff, nút Tạo đề xuất). */
 r.get('/timeoff/groups', async (c) => c.json({ groups: await leaveGroupsFor(c.get('user')), is_hr: await isHrManager(c.get('user')),
   shifts: await all('SELECT id, name, start_time, end_time, value FROM work_shifts ORDER BY sort, start_time, id'), types: await all('SELECT * FROM leave_types ORDER BY sort, id') }));
@@ -1729,7 +1766,7 @@ async function monthData(uid, month, st) {
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const today = vnDate();
   const days = [];
-  let late = 0; let worked = 0; let hours = 0; let absent = 0; let leaveCount = 0;
+  let late = 0; let worked = 0; let hours = 0; let absent = 0; let leaveCount = 0; let leavePaid = 0; let leaveUnpaid = 0;
   for (let d = 1; d <= daysInMonth; d++) {
     const date = `${month}-${String(d).padStart(2, '0')}`;
     const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
@@ -1738,14 +1775,16 @@ async function monthData(uid, month, st) {
     const leave = leaveOn(leaves, date);
     const half = leave && leave.session !== 'full' ? leave.session : null;
     let status = 'off';
-    if (rec?.check_in_at) { status = rec.late_minutes > 0 ? 'late' : 'ok'; worked++; hours += rec.hours || 0; if (rec.late_minutes > 0) late++; if (half && workday) leaveCount += 0.5; }
-    else if (leave && workday) { status = 'leave'; leaveCount += half ? 0.5 : 1; }
+    const lvValue = leave ? (leave.value < 1 ? leave.value : half ? 0.5 : 1) : 0;
+    if (rec?.check_in_at) { status = rec.late_minutes > 0 ? 'late' : 'ok'; worked++; hours += rec.hours || 0; if (rec.late_minutes > 0) late++; if (leave && lvValue < 1 && workday) { leaveCount += lvValue; if (leave.paid) leavePaid += lvValue; else leaveUnpaid += lvValue; } }
+    else if (leave && workday) { status = 'leave'; leaveCount += lvValue; if (leave.paid) leavePaid += lvValue; else leaveUnpaid += lvValue; }
     else if (workday && date < today) { status = 'absent'; absent++; }
     else if (workday) status = 'upcoming';
     days.push({ date, dow, workday, status, record: rec, leave: leave ? { kind: leave.kind, id: leave.id, session: half || 'full', paid: leave.paid } : null,
       permits: permits.filter((p) => p.date === date).map((p) => ({ id: p.id, kind: p.kind, from: p.time_from, to: p.time_to })) });
   }
-  return { month, days, summary: { worked, late, absent, leave: leaveCount, hours: Math.round(hours * 100) / 100 } };
+  const r2 = (n) => Math.round(n * 100) / 100;
+  return { month, days, summary: { worked, late, absent, leave: r2(leaveCount), leave_paid: r2(leavePaid), leave_unpaid: r2(leaveUnpaid), hours: r2(hours) } };
 }
 
 r.get('/checkin/month', async (c) => {
@@ -1779,10 +1818,10 @@ r.get('/checkin/export', async (c) => {
   const month = /^\d{4}-\d{2}$/.test(c.req.query('month') || '') ? c.req.query('month') : vnDate().slice(0, 7);
   const users = await all("SELECT u.id, u.name, u.username, d.name AS department_name FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.active = 1 AND u.role <> 'guest' ORDER BY u.name");
   const esc = (v) => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-  const lines = [['Nhân viên', 'Tài khoản', 'Phòng ban', 'Ngày công', 'Đi muộn', 'Vắng', 'Nghỉ phép', 'Tổng giờ'].map(esc).join(',')];
+  const lines = [['Nhân viên', 'Tài khoản', 'Phòng ban', 'Ngày công', 'Đi muộn', 'Vắng', 'Nghỉ phép', 'Nghỉ có lương', 'Nghỉ không lương', 'Tổng giờ'].map(esc).join(',')];
   for (const u of users) {
     const { summary: s } = await monthData(u.id, month, st);
-    lines.push([u.name, u.username, u.department_name, s.worked, s.late, s.absent, s.leave, s.hours].map(esc).join(','));
+    lines.push([u.name, u.username, u.department_name, s.worked, s.late, s.absent, s.leave, s.leave_paid, s.leave_unpaid, s.hours].map(esc).join(','));
   }
   return new Response(`﻿${lines.join('\r\n')}`, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="cham-cong-${month}.csv"` } });
 });

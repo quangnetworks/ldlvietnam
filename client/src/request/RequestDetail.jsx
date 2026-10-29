@@ -17,6 +17,7 @@ import FileViewer, { InlinePreview } from '../components/FileViewer.jsx';
 import CommentBox, { CommentList } from '../components/CommentBox.jsx';
 import { RequestAssetCard } from '../asset/Finance.jsx';
 import { LeaveSummary } from '../hrm/LeavePicker.jsx';
+import { downloadFilledDocx } from './docxTemplate.js';
 
 const DECIDE = {
   approve: { title: 'Chấp thuận đề xuất', btn: 'Chấp thuận', cls: 'btn-success', need: false },
@@ -151,6 +152,9 @@ export default function RequestDetail() {
                 <button type="button" className="menu-item" onClick={() => { close(); navigator.clipboard?.writeText(window.location.href); toast('Đã sao chép đường dẫn'); }}><Link2 size={15} /> Sao chép đường dẫn</button>
                 <button type="button" className="menu-item" onClick={() => { close(); navigate(`/request/${id}/print`); }}><Printer size={15} /> In đề xuất</button>
                 <button type="button" className="menu-item" onClick={() => { close(); navigate(`/request/${id}/print?comments=1`); }}><MessageSquare size={15} /> In đề xuất và thảo luận</button>
+                {(q.group_files || []).filter((f) => f.kind === 'print').map((f) => (
+                  <button key={f.id} type="button" className="menu-item" onClick={async () => { close(); try { await downloadFilledDocx(q, f); } catch (e) { toast(e.message, 'error'); } }}><Download size={15} /> In theo mẫu: {f.original_name.replace(/\.docx$/i, '')}</button>
+                ))}
                 <button type="button" className="menu-item" onClick={() => { close(); act(() => api.post(`/requests/${id}/star`), q.starred ? 'Đã bỏ đánh dấu' : 'Đã đánh dấu'); }}><Star size={15} /> {q.starred ? 'Bỏ đánh dấu' : 'Đánh dấu đề xuất'}</button>
                 <button type="button" className="menu-item" onClick={async () => { close(); const r = await act(() => api.post(`/requests/${id}/duplicate`), 'Đã nhân bản thành bản nháp'); if (r?.id) navigate(`/request/${r.id}/edit`); }}><CopyPlus size={15} /> Nhân bản đề xuất</button>
                 <Link className="menu-item" to="/request/settings/webhooks" onClick={close}><Webhook size={15} /> Lịch sử webhook</Link>

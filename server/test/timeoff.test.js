@@ -179,3 +179,39 @@ test('timeoff T2: proxy leave, HR confirmation, cancel permissions, month lock, 
   assert.match(text, /Ngày,"Ca","Số công"|"Ngày","Ca","Số công"/);
   assert.match(text, /07\/06\/2027","Cả ngày"/);
 });
+
+test('timeoff T3: actual hours (night shift), paid / unpaid days on the timesheet, reports by type / group / person; request comment reactions', async () => {
+  const admin = await login('admin');
+  const hr = await login('chilan');
+  const pl = await login('phuonglinh');
+  const gid = (await admin.post('/request-groups', { name: 'Nghỉ không lương (thử)', category: 'Nghỉ phép & công tác', flow: 'sequential', custom_approvers: true,
+    fields: [{ key: 'reason', label: 'Lý do', type: 'textarea' }] })).data.id;
+  await admin.put(`/timeoff/policies/${gid}`, { type_id: 4, funds: [], paid: false });
+  const send = (items) => pl.send('/requests', { group_id: gid, data: JSON.stringify({ items }), approvers: admin.user.id });
+
+  // giờ thực tế 08:00–10:00 = 0,25 ngày; ca đêm 18:00 → 06:00 (cả Chủ nhật vẫn tính vì tự nhập giờ)
+  const a = await send([{ date: '2027-08-02', custom: { from: '08:00', to: '10:00' } }, { date: '2027-08-08', custom: { from: '18:00', to: '06:00' } }]);
+  assert.equal(a.status, 201, JSON.stringify(a.data));
+  assert.deepEqual(a.data.data.leave.items.map((i) => i.value), [0.25, 1]);
+  // trùng giờ với đơn đang chờ → chặn; giờ khác cùng ngày thì được
+  assert.match((await send([{ date: '2027-08-02', custom: { from: '09:00', to: '11:00' } }])).data.error, /đã có đơn nghỉ/);
+  assert.equal((await send([{ date: '2027-08-02', custom: { from: '13:00', to: '15:00' } }])).status, 201);
+  await admin.post(`/requests/${a.data.id}/decide`, { action: 'approve' });
+
+  const m = (await pl.get('/checkin/month?month=2027-08')).data;
+  assert.equal(m.summary.leave_unpaid, 0.25);
+  assert.equal(m.summary.leave_paid, 0);
+
+  const rep = (await hr.get('/timeoff/report?from=2027-08-01&to=2027-08-31')).data;
+  const g = rep.by_group.find((x) => x.key === gid);
+  assert.deepEqual([g.requests, g.approved, g.pending, g.days, g.unpaid, g.paid], [2, 1, 1, 1.25, 1.25, 0]);
+  assert.equal(rep.by_user.find((x) => x.key === pl.user.id).days, 1.25);
+  assert.equal(rep.by_day['2027-08-02'], 0.25);
+
+  // cảm xúc trên bình luận đề xuất
+  const cm = (await pl.send(`/requests/${a.data.id}/comments`, { content: 'Cảm ơn anh' })).data;
+  assert.equal((await admin.post(`/requests/${a.data.id}/comments/${cm.id}/react`, { emoji: 'love' })).status, 200);
+  assert.equal((await admin.post(`/requests/${a.data.id}/comments/${cm.id}/react`, { emoji: 'xyz' })).status, 400);
+  const list = (await pl.get(`/requests/${a.data.id}/comments`)).data;
+  assert.deepEqual(list.find((x) => x.id === cm.id).reactions.map((r) => r.emoji), ['love']);
+});

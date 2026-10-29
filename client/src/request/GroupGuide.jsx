@@ -12,6 +12,7 @@ const KINDS = [
 /** Biểu mẫu và quy trình của nhóm đề xuất: người làm đề xuất đọc, xem trước và tải về để thực hiện theo. */
 export default function GroupGuide({ groupId, guide, files = [], title = 'Biểu mẫu & quy trình thực hiện', className = 'card' }) {
   const [open, setOpen] = useState(null);
+  files = files.filter((f) => f.kind !== 'print'); // mẫu in tự động: nút "In theo mẫu" trên đề xuất
   if (!guide && !files.length) return null;
   const url = (f) => api.url(`/request-groups/${groupId}/files/${f.id}`);
   return (

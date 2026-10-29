@@ -2933,3 +2933,24 @@ button.stat-tile.active { border-color: var(--blue); box-shadow: 0 0 0 3px var(-
   .rq-info dd { margin-bottom: 8px; }
   .rq-task-user { width: 100%; }
 }
+
+/* ---- LDL Timeoff: báo cáo, giờ thực tế; cảm xúc trên bình luận ---- */
+.to-report td { vertical-align: middle; }
+.to-bar { display: flex; align-items: center; gap: 8px; }
+.to-bar span { display: block; height: 10px; border-radius: 5px; min-width: 2px; opacity: 0.85; }
+.to-bar b { font-size: 13px; }
+.card-tabs { margin-bottom: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.to-daychart { display: flex; align-items: flex-end; gap: 3px; height: 140px; padding: 8px 0 0; overflow-x: auto; }
+.to-daycol { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 18px; height: 100%; }
+.to-daycol span { width: 12px; border-radius: 3px 3px 0 0; background: var(--blue); min-height: 2px; }
+.to-daycol small { font-size: 10px; color: var(--muted); }
+.lv-mode { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.lv-custom { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; }
+.lv-custom .input-sm { width: 110px; }
+.cmt-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cmt-reacts { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.cmt-react { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); font: inherit; font-size: 12px; cursor: pointer; }
+.cmt-react.on { border-color: var(--blue); background: var(--blue-soft); }
+.cmt-react-pick { display: flex; gap: 2px; padding: 4px; }
+.cmt-react-pick button { border: 0; background: none; font-size: 22px; padding: 4px; border-radius: 8px; cursor: pointer; transition: transform 0.12s; }
+.cmt-react-pick button:hover, .cmt-react-pick button.on { transform: scale(1.2); background: var(--hover); }

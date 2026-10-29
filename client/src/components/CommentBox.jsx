@@ -169,6 +169,26 @@ export default function CommentBox({ base, onSent, placeholder = 'Viết bình l
 }
 
 /** Một bình luận: người viết được sửa; người viết hoặc quản trị viên (Quản trị cấp cao / Chủ doanh nghiệp) được xoá. */
+/** 7 kiểu cảm xúc như Base: Thích, Yêu thích, Haha, Trầm trồ, Buồn, Thương thương, Tức giận. */
+export const REACTIONS = [['like', '👍', 'Thích'], ['love', '❤️', 'Yêu thích'], ['haha', '😆', 'Haha'], ['wow', '😮', 'Trầm trồ'], ['sad', '😢', 'Buồn'], ['care', '🥰', 'Thương thương'], ['angry', '😡', 'Tức giận']];
+function ReactionBar({ base, c, onChanged }) {
+  const { user } = useApp();
+  const toast = useToast();
+  const mine = c.reactions.find((r) => r.user_id === user.id)?.emoji;
+  const react = async (emoji) => { try { await api.post(`${base}/comments/${c.id}/react`, { emoji: mine === emoji ? '' : emoji }); onChanged?.(); } catch (e) { toast(e.message, 'error'); } };
+  const counts = REACTIONS.map(([k, icon, label]) => ({ k, icon, label, users: c.reactions.filter((r) => r.emoji === k) })).filter((x) => x.users.length);
+  return (
+    <span className="cmt-reacts">
+      {counts.map((x) => (
+        <button key={x.k} type="button" className={cx('cmt-react', mine === x.k && 'on')} title={`${x.label}: ${x.users.map((u) => u.user_name).join(', ')}`} onClick={() => react(x.k)}>{x.icon} {x.users.length}</button>
+      ))}
+      <Dropdown width={250} trigger={(open, toggle) => <button type="button" className="cmt-reply-btn" onClick={toggle}>{mine ? REACTIONS.find((r) => r[0] === mine)?.[1] : '🙂'} Cảm xúc</button>}>
+        {(close) => <div className="cmt-react-pick">{REACTIONS.map(([k, icon, label]) => <button key={k} type="button" title={label} className={cx(mine === k && 'on')} onClick={() => { close(); react(k); }}>{icon}</button>)}</div>}
+      </Dropdown>
+    </span>
+  );
+}
+
 export function CommentItem({ base, c, onChanged, size = 30, onReply, replies = null }) {
   const { user } = useApp();
   const toast = useToast();
@@ -206,7 +226,10 @@ export function CommentItem({ base, c, onChanged, size = 30, onReply, replies = 
           <>
             {c.content && <div className="pre comment-text"><MentionText text={c.content} /></div>}
             <CommentFiles base={base} files={c.files} />
-            {onReply && <button type="button" className="cmt-reply-btn" onClick={() => onReply(c)}><Reply size={13} /> Trả lời</button>}
+            <div className="cmt-actions">
+              {Array.isArray(c.reactions) && <ReactionBar base={base} c={c} onChanged={onChanged} />}
+              {onReply && <button type="button" className="cmt-reply-btn" onClick={() => onReply(c)}><Reply size={13} /> Trả lời</button>}
+            </div>
           </>
         )}
         {replies}

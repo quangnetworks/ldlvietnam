@@ -53,7 +53,7 @@ function Timesheet({ userId }) {
             <div className="stat-tile"><div className="stat-label">Ngày công</div><div className="stat-value">{data.summary.worked}</div></div>
             <div className="stat-tile"><div className="stat-label">Đi muộn</div><div className="stat-value text-orange">{data.summary.late}</div></div>
             <div className="stat-tile"><div className="stat-label">Vắng</div><div className="stat-value text-red">{data.summary.absent}</div></div>
-            <div className="stat-tile"><div className="stat-label">Nghỉ phép</div><div className="stat-value">{String(data.summary.leave).replace('.', ',')}</div></div>
+            <div className="stat-tile"><div className="stat-label">Nghỉ phép</div><div className="stat-value">{String(data.summary.leave).replace('.', ',')}</div>{data.summary.leave > 0 && <small className="muted">có lương {String(data.summary.leave_paid ?? data.summary.leave).replace('.', ',')} · không lương {String(data.summary.leave_unpaid ?? 0).replace('.', ',')}</small>}</div>
             <div className="stat-tile"><div className="stat-label">Tổng giờ</div><div className="stat-value">{data.summary.hours}</div></div>
           </div>
           <div className="cal-grid">

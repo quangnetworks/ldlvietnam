@@ -35,6 +35,7 @@ const NAV = {
     { to: '/timeoff', end: true, label: 'Trang chủ', icon: Plane },
     { to: '/timeoff/all', label: 'Tất cả đề xuất', icon: ListChecks },
     { to: '/timeoff/overview', label: 'Tổng quan', icon: LayoutGrid },
+    { to: '/timeoff/reports', label: 'Báo cáo', icon: BarChart3 },
     { to: '/timeoff/calendar', label: 'Lịch nghỉ công ty', icon: CalendarDays },
     { to: '/timeoff/balances', label: 'Quỹ ngày nghỉ', icon: Scale, hr: true },
     { to: '/timeoff/settings', label: 'Cài đặt', icon: Settings, admin: true },
