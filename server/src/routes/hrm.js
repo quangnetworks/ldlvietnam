@@ -1188,7 +1188,7 @@ const LEAVE_STATUSES = ['approved', 'pending', 'rejected', 'returned', 'cancelle
 async function leaveGroupsFor(user) {
   const rows = await all(`SELECT g.id, g.name, g.description, g.visibility, p.*, t.name AS type_name, t.color AS type_color, t.sort AS type_sort
     FROM leave_policies p JOIN request_groups g ON g.id = p.group_id LEFT JOIN leave_types t ON t.id = p.type_id
-    WHERE g.active = 1 ORDER BY IFNULL(t.sort, 99), g.name`);
+    WHERE g.active = 1 ORDER BY IFNULL(t.sort, 99), g.id`); // trong mỗi loại: theo thứ tự tạo nhóm (VD ≤ 1 ngày → 1,5–3 → > 3 → đột xuất)
   const out = [];
   for (const g of rows) {
     if (g.visibility === 'private' && user.role !== 'admin') {
