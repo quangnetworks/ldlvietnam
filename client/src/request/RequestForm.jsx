@@ -10,6 +10,9 @@ import { LeavePicker, LeaveRules } from '../hrm/LeavePicker.jsx';
 import { FieldInput, flowLabel, stepNote } from './fields.jsx';
 import { cx, fmtDateTime } from '../utils.js';
 
+/** "Đề xuất trực tiếp": không thuộc nhóm, người tạo tự chọn người duyệt (Base Request). */
+const DIRECT = { id: null, name: 'Đề xuất trực tiếp', category: 'Không thuộc nhóm', description: '', fields: [], approvers: [], followers: [], files: [], custom_approvers: true, flow: 'sequential' };
+
 function GroupChooser({ onPick }) {
   const { groups } = useRequestApp();
   const [q, setQ] = useState('');
@@ -18,6 +21,12 @@ function GroupChooser({ onPick }) {
     <div className="rq-page">
       <div className="rq-head"><div className="grow"><h1>Tạo đề xuất</h1><p className="muted">Chọn loại đề xuất bạn muốn gửi</p></div>
         <div className="rq-searchbox"><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm nhóm đề xuất" /><Search size={15} /></div>
+      </div>
+      <div className="rq-choose-cat">
+        <h4>KHÔNG THUỘC NHÓM</h4>
+        <div className="rq-choose-grid">
+          <button className="rq-choose" onClick={() => onPick('direct')}><b>Đề xuất trực tiếp</b><small className="muted">Gửi thẳng tới người duyệt bạn chọn (lần lượt), không theo nhóm đề xuất</small></button>
+        </div>
       </div>
       {groupByCategory(list).map(({ category, items }) => (
         <div key={category} className="rq-choose-cat">
@@ -64,7 +73,7 @@ export default function RequestForm() {
     if (!id) return;
     api.get(`/requests/${id}`).then((q) => {
       setExisting(q);
-      setGroupId(q.group_id);
+      setGroupId(q.group_id || 'direct');
       setForm({
         title: stripPrefix(q.title, `${q.creator_name} - `), content: q.content || '', data: q.data || {},
         approvers: q.approvers.map((a) => a.user_id), followers: q.followers.map((f) => f.id),
@@ -73,6 +82,7 @@ export default function RequestForm() {
   }, [id]);
   useEffect(() => {
     if (!groupId) return;
+    if (groupId === 'direct') { setGroup(DIRECT); if (!id) setForm((f) => ({ ...f, title: f.title || '' })); return; }
     api.get(`/request-groups/${groupId}`).then((g) => {
       setGroup(g);
       if (!id) setForm((f) => ({ ...f, title: f.title || g.name, followers: g.followers.map((x) => x.user_id) }));
@@ -83,7 +93,7 @@ export default function RequestForm() {
   const extraKey = group ? form.approvers.filter((x) => !group.approvers.some((a) => a.user_id === x)).join(',') : '';
   const [plan, setPlan] = useState(null);
   useEffect(() => {
-    if (!group) return;
+    if (!group?.id) { setPlan(null); return; }
     api.get(`/request-groups/${group.id}/plan`, { extra: extraKey || undefined }).then(setPlan).catch(() => setPlan(null));
   }, [group, extraKey]);
 
@@ -106,7 +116,7 @@ export default function RequestForm() {
     if (!draft && !planSteps.length && !fixed.length && !extra.length) return setErr('Vui lòng chọn ít nhất một người duyệt');
     setBusy(true);
     try {
-      const body = { group_id: group.id, title: form.title, content: form.content, data: JSON.stringify(form.data),
+      const body = { group_id: group.id || undefined, direct: group.id ? undefined : 1, title: form.title, content: form.content, data: JSON.stringify(form.data),
         approvers: extra, followers: form.followers };
       let q;
       if (id) q = await api.put(`/requests/${id}`, toFormData({ ...body, approvers: [...fixed, ...extra], submit: draft ? '' : 1 }, files));
@@ -154,7 +164,7 @@ export default function RequestForm() {
                 <FieldInput field={f} value={form.data[f.key]} onChange={(v) => setData(f.key, v)} users={users} />
               </Field>
             ))}
-            <Field label="Nội dung / ghi chú thêm"><textarea className="input" rows={4} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} /></Field>
+            <Field label="Nội dung đề xuất"><textarea className="input" rows={4} placeholder="Thông tin này sẽ được gửi tới người xét duyệt" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} /></Field>
             <div>
               <span className="field-label">Tệp đính kèm</span>
               <div className="file-list">
@@ -171,7 +181,7 @@ export default function RequestForm() {
           {plan?.no_manager && <p className="muted small">Bạn không có quản lý trực tiếp — đề xuất đi thẳng tới các bước tiếp theo.</p>}
           {planSteps.length > 0 && <StagedFlow steps={planSteps} preview />}
           {group.custom_approvers ? (
-            <Field label={group.approvers.length ? 'Thêm người duyệt' : 'Chọn người duyệt (theo thứ tự)'} required={!group.approvers.length}>
+            <Field label={group.approvers.length ? 'Người duyệt linh động (thêm)' : 'Người duyệt linh động (Flexible Approver) — theo thứ tự'} required={!group.approvers.length}>
               <UserPicker users={users} multiple exclude={[...fixed, user.id]} value={extra}
                 onChange={(v) => setForm({ ...form, approvers: [...fixed, ...v] })} placeholder="Chọn người duyệt" />
             </Field>

@@ -4,7 +4,7 @@
  * mốc thời gian (tạo / gửi / hoàn tất), bảng phê duyệt theo luồng (✓ / ✗ / ↩, người duyệt, thời gian, ý kiến) và ô ký xác nhận.
  */
 import { useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { api } from '../api.js';
 import { useApp, useFetch } from '../context.jsx';
@@ -27,6 +27,10 @@ export default function RequestPrint() {
   const navigate = useNavigate();
   const { company, user } = useApp();
   const [q, , , error] = useFetch(() => api.get(`/requests/${id}`), [id]);
+  // "In đề xuất và thảo luận" (?comments=1)
+  const [params] = useSearchParams();
+  const withComments = params.get('comments') === '1';
+  const [comments] = useFetch(() => (withComments ? api.get(`/requests/${id}/comments`) : Promise.resolve([])), [id, withComments]);
   useEffect(() => {
     if (q) document.title = `${q.print?.code ? `${q.print.code} - ` : ''}${q.title} #${q.id}`;
     return () => { document.title = 'LDL Digital Workspace'; };
@@ -138,6 +142,15 @@ export default function RequestPrint() {
           ))}
         </section>
 
+        {withComments && comments?.length > 0 && (
+          <section className="print-comments">
+            <h3>Thảo luận ({comments.length})</h3>
+            {comments.map((c) => (
+              <div key={c.id} className="print-comment"><b>{c.user_name}</b> <small>{fmtDateTime(c.created_at)}</small>
+                <div className="pre">{String(c.content || '').replace(/<[^>]*>/g, '')}</div></div>
+            ))}
+          </section>
+        )}
         {q.print?.note && <p className="print-note">{q.print.note}</p>}
         <footer className="print-foot">
           <span>{approved ? 'Phiếu đã được phê duyệt đầy đủ trên hệ thống — có giá trị như bản ký tay theo quy định nội bộ.' : 'Phiếu chưa hoàn tất phê duyệt.'}</span>

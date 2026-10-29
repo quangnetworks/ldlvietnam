@@ -5,6 +5,7 @@ import {
   badRequest, notFound, forbidden, toInt, idList, paginate, jsonBody, formBody, storeFiles, removeFile, sendFile,
 } from '../util.js';
 import { fireRequestEvent } from './webhooks.js';
+import { createTask } from './wework.js';
 import { parseAutomation, runRequestAutomation, viewAutomation, isHrManager, AUTOMATION_TYPES } from '../automation.js';
 import { publicFileLink } from '../files.js';
 import { searchClause, fold } from '../search.js';
@@ -62,13 +63,19 @@ const LIST_SELECT = `SELECT q.id, q.group_id, q.title, q.status, q.flow, q.creat
     (SELECT COUNT(*) FROM request_comments cm WHERE cm.request_id = q.id) AS comment_count,
     (SELECT COUNT(*) FROM request_attachments at WHERE at.request_id = q.id) AS attachment_count,
     EXISTS (SELECT 1 FROM request_stars s WHERE s.request_id = q.id AND s.user_id = ?) AS starred,
-    ${MY_TURN} AS my_turn
+    ${MY_TURN} AS my_turn,
+    (SELECT json_group_array(json_object('id', a.user_id, 'name', au.name, 'color', au.color, 'status', a.status, 'step', a.step))
+      FROM request_approvers a JOIN users au ON au.id = a.user_id WHERE a.request_id = q.id) AS approvers_json,
+    EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = ? AND n.link = '/request/' || q.id AND n.is_read = 0) AS unread
   FROM requests q LEFT JOIN request_groups g ON g.id = q.group_id LEFT JOIN users u ON u.id = q.creator_id
   LEFT JOIN departments dep ON dep.id = u.department_id`;
 
 function decorate(q) {
   q.starred = !!q.starred;
   q.my_turn = !!q.my_turn && q.status === 'pending';
+  q.unread = !!q.unread;
+  q.approver_chain = parseJson(q.approvers_json || '[]', []).sort((a, b) => a.step - b.step);
+  delete q.approvers_json;
   q.is_overdue = q.status === 'pending' && !!q.deadline_at && q.deadline_at < new Date().toISOString().replace('T', ' ').slice(0, 19);
   return q;
 }
@@ -104,6 +111,11 @@ function buildList(user, p, search = null) {
     if (id) params.push(id);
   }
   if (p.creator_id) { where.push('q.creator_id = ?'); params.push(toInt(p.creator_id)); }
+  // Base Request › Bộ lọc: Đã xử lý / Chưa xử lý (theo phần việc của tôi), Kết quả, Phạm vi (đề xuất trực tiếp)
+  if (p.handled === 'done') { where.push("EXISTS (SELECT 1 FROM request_approvers a WHERE a.request_id = q.id AND a.user_id = ? AND a.status NOT IN ('pending', 'skipped'))"); params.push(user.id); }
+  if (p.handled === 'todo') { where.push(`q.status = 'pending' AND ${MY_TURN}`); params.push(user.id); }
+  if (['approved', 'rejected', 'returned'].includes(p.result)) { where.push('q.status = ?'); params.push(p.result); }
+  if (p.scope === 'direct') where.push('q.group_id IS NULL');
   if (p.from) { where.push('date(q.created_at) >= date(?)'); params.push(p.from); }
   if (p.to) { where.push('date(q.created_at) <= date(?)'); params.push(p.to); }
   const chosen = p.sort === 'oldest' ? 'q.created_at ASC, q.id ASC' : p.sort === 'deadline'
@@ -119,7 +131,7 @@ r.get('/requests', async (c) => {
   const { page, limit, offset } = paginate(p, 20);
   const total = (await get(`SELECT COUNT(*) AS c FROM requests q WHERE ${where}`, ...params)).c;
   const items = (await all(`${LIST_SELECT} WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
-    user.id, user.id, ...params, limit, offset)).map(decorate);
+    user.id, user.id, user.id, ...params, limit, offset)).map(decorate);
   return c.json({ items, total, page, limit });
 });
 
@@ -188,7 +200,7 @@ r.get('/request/reports', async (c) => {
 
 // ================================================================ detail
 async function fullRequest(id, user) {
-  const [q] = (await all(`${LIST_SELECT} WHERE q.id = ?`, user.id, user.id, id)).map(decorate);
+  const [q] = (await all(`${LIST_SELECT} WHERE q.id = ?`, user.id, user.id, user.id, id)).map(decorate);
   const raw = await get('SELECT content, data FROM requests WHERE id = ?', id);
   q.content = raw.content;
   q.data = parseJson(raw.data, {});
@@ -216,6 +228,14 @@ async function fullRequest(id, user) {
   // đơn nghỉ (LDL Timeoff): ca làm để hiển thị ngày × ca
   if (q.data?.leave) q.leave_shifts = await all('SELECT id, name, start_time, end_time, value FROM work_shifts');
   q.following = q.followers.some((f) => f.id === user.id);
+  const v = visibility(user);
+  q.links = await all(`SELECT q.id, q.title, q.status, q.created_at, u.name AS creator_name FROM request_links l JOIN requests q ON q.id = l.linked_id
+    LEFT JOIN users u ON u.id = q.creator_id WHERE l.request_id = ? AND ${v.sql} ORDER BY l.created_at`, id, ...v.params);
+  q.tasks = await all(`SELECT t.id, t.title, t.status, t.due_date, u.name AS assignee_name, u.color AS assignee_color FROM request_tasks rt JOIN tasks t ON t.id = rt.task_id
+    LEFT JOIN users u ON u.id = t.assignee_id WHERE rt.request_id = ? ORDER BY t.id`, id);
+  q.comments_locked = !!(await get('SELECT comments_locked FROM requests WHERE id = ?', id))?.comments_locked;
+  q.can_manage = q.creator_id === user.id || isAdmin(user);
+  q.creator_username = (await get('SELECT username FROM users WHERE id = ?', q.creator_id))?.username || null;
   q.can_edit = (q.creator_id === user.id || isAdmin(user)) && ['draft', 'returned'].includes(q.status);
   q.can_cancel = q.status === 'pending' && (q.data?.leave ? await canCancelLeave(user, q) : q.creator_id === user.id);
   if (q.data?.leave) {
@@ -383,6 +403,8 @@ async function saveFiles(id, files, userId) {
 }
 
 const truthy = (v) => ['1', 'true', true, 1].includes(v);
+/** "Đề xuất trực tiếp" (không thuộc nhóm): người tạo tự chọn người duyệt lần lượt. */
+const DIRECT_GROUP = { id: null, name: 'Đề xuất trực tiếp', fields: '[]', flow: 'sequential', custom_approvers: 1, active: 1, visibility: 'public' };
 
 /** Ma trận quyền huỷ đơn nghỉ chưa duyệt xong (Timeoff › Cài đặt). */
 async function canCancelLeave(user, q) {
@@ -417,7 +439,7 @@ export function requestTitle(creatorName, raw, fallback) {
 r.post('/requests', async (c) => {
   const user = c.get('user');
   const { fields: b, files } = await formBody(c);
-  const group = await get('SELECT * FROM request_groups WHERE id = ?', toInt(b.group_id));
+  const group = toInt(b.group_id) ? await get('SELECT * FROM request_groups WHERE id = ?', toInt(b.group_id)) : truthy(b.direct) ? DIRECT_GROUP : null;
   if (!group) throw badRequest('Vui lòng chọn nhóm đề xuất');
   if (!group.active) throw badRequest('Nhóm đề xuất đang tạm đóng');
   if (!(await canUseGroup(user, group))) throw forbidden('Nhóm đề xuất này chỉ dành cho phòng ban / thành viên được chỉ định');
@@ -467,7 +489,7 @@ r.put('/requests/:id', async (c) => {
     throw forbidden('Chỉ sửa được đề xuất đang lưu nháp hoặc bị trả lại');
   }
   const { fields: b, files } = await formBody(c);
-  const group = q.group_id ? await get('SELECT * FROM request_groups WHERE id = ?', q.group_id) : null;
+  const group = q.group_id ? await get('SELECT * FROM request_groups WHERE id = ?', q.group_id) : DIRECT_GROUP;
   const submit = truthy(b.submit);
   const raw = parseJson(b.data || '{}', {});
   const data = await withLeave(group, raw, validateData(group ? parseJson(group.fields, []) : [], raw, submit), { userId: q.creator_id, requestId: q.id, strict: submit });
@@ -615,6 +637,105 @@ const toggle = (table) => async (c) => {
   else await run(`INSERT INTO ${table}(request_id, user_id) VALUES (?,?)`, q.id, uid);
   return c.json({ active: !exists });
 };
+// ================================================================ kiểu Base Request: nhân bản, liên kết, công việc, khoá thảo luận, người theo dõi, nhắc duyệt
+const canManageRequest = (user, q) => q.creator_id === user.id || isAdmin(user);
+
+/** Nhân bản: tạo bản nháp mới cùng nhóm / nội dung / dữ liệu biểu mẫu (không kèm tệp, đơn nghỉ chọn lại ngày). */
+r.post('/requests/:id/duplicate', async (c) => {
+  const user = c.get('user');
+  const q = await viewable(c);
+  const data = parseJson(q.data, {});
+  delete data.leave;
+  delete data.items;
+  const { lastId: id } = await run(`INSERT INTO requests(group_id, title, content, data, flow, creator_id, status) VALUES (?,?,?,?,?,?, 'draft')`,
+    q.group_id, requestTitle(user.name, q.title.replace(/^.*? - /, ''), 'Đề xuất'), q.content, JSON.stringify(data), q.flow, user.id);
+  const approvers = await all('SELECT user_id, step, stage, step_mode FROM request_approvers WHERE request_id = ? ORDER BY step', q.id);
+  const group = q.group_id ? await get('SELECT * FROM request_groups WHERE id = ?', q.group_id) : null;
+  // nhóm có quy trình riêng: tính lại người duyệt cho người nhân bản; đề xuất trực tiếp: giữ người duyệt cũ
+  const plan = group ? await approverPlan(group, approvers.filter((a) => a.stage === 'dept').map((a) => a.user_id), user.id)
+    : approvers.filter((a) => a.user_id !== user.id).map((a) => ({ user_id: a.user_id, step: a.step, stage: a.stage, mode: a.step_mode }));
+  await batch(planRows(id, plan));
+  await logActivity('request', id, user.id, 'created', `Nhân bản từ đề xuất #${q.id}`);
+  return c.json({ id }, 201);
+});
+
+/** Liên kết đề xuất liên quan (hai chiều). */
+r.post('/requests/:id/links', async (c) => {
+  const user = c.get('user');
+  const q = await viewable(c);
+  const raw = String((await jsonBody(c)).linked || '').trim().replace(/^.*\/request\//, '').replace('#', '');
+  const lid = toInt(raw);
+  if (!lid || lid === q.id) throw badRequest('Nhập mã đề xuất (VD #123) hoặc dán đường dẫn đề xuất');
+  const v = visibility(user);
+  if (!(await get(`SELECT 1 FROM requests q WHERE q.id = ? AND ${v.sql}`, lid, ...v.params))) throw badRequest('Không tìm thấy đề xuất hoặc bạn không có quyền xem đề xuất đó');
+  await batch([
+    ['INSERT OR IGNORE INTO request_links(request_id, linked_id, created_by) VALUES (?,?,?)', [q.id, lid, user.id]],
+    ['INSERT OR IGNORE INTO request_links(request_id, linked_id, created_by) VALUES (?,?,?)', [lid, q.id, user.id]],
+  ]);
+  await logActivity('request', q.id, user.id, 'linked', `Liên kết với đề xuất #${lid}`);
+  return c.json({ ok: true });
+});
+r.delete('/requests/:id/links/:lid', async (c) => {
+  const user = c.get('user');
+  const q = await viewable(c);
+  const lid = toInt(c.req.param('lid'));
+  await batch([['DELETE FROM request_links WHERE request_id = ? AND linked_id = ?', [q.id, lid]], ['DELETE FROM request_links WHERE request_id = ? AND linked_id = ?', [lid, q.id]]]);
+  await logActivity('request', q.id, user.id, 'unlinked', `Bỏ liên kết đề xuất #${lid}`);
+  return c.json({ ok: true });
+});
+
+/** Công việc từ đề xuất: tạo việc trên Wework (giao cho người được chọn), gắn với đề xuất. */
+r.post('/requests/:id/tasks', async (c) => {
+  const user = c.get('user');
+  const q = await viewable(c);
+  const b = await jsonBody(c);
+  const title = String(b.title || '').trim().slice(0, 300);
+  if (!title) throw badRequest('Nhập tên công việc');
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(b.due_date || '') ? b.due_date : null;
+  const taskId = await createTask(user, { title, description: `Từ đề xuất #${q.id}: ${q.title}`, assignee_id: toInt(b.assignee_id) || user.id, due_date: due }, []);
+  await run('INSERT OR IGNORE INTO request_tasks(request_id, task_id) VALUES (?,?)', q.id, taskId);
+  await logActivity('request', q.id, user.id, 'task', `Tạo công việc "${title}"`);
+  return c.json({ ok: true, task_id: taskId }, 201);
+});
+
+/** Khoá / mở thảo luận (người tạo, quản trị viên). */
+r.post('/requests/:id/lock-comments', async (c) => {
+  const user = c.get('user');
+  const q = await viewable(c);
+  if (!canManageRequest(user, q)) throw forbidden('Chỉ người tạo hoặc quản trị viên khoá được thảo luận');
+  const locked = q.comments_locked ? 0 : 1;
+  await run('UPDATE requests SET comments_locked = ? WHERE id = ?', locked, q.id);
+  await logActivity('request', q.id, user.id, locked ? 'locked' : 'unlocked', locked ? 'Khoá thảo luận' : 'Mở khoá thảo luận');
+  return c.json({ locked: !!locked });
+});
+
+/** Thêm nhiều người theo dõi (người tạo, người duyệt, quản trị viên). */
+r.post('/requests/:id/followers', async (c) => {
+  const user = c.get('user');
+  const q = await viewable(c);
+  const isApprover = await get('SELECT 1 FROM request_approvers WHERE request_id = ? AND user_id = ?', q.id, user.id);
+  if (!canManageRequest(user, q) && !isApprover) throw forbidden('Chỉ người tạo, người duyệt hoặc quản trị viên thêm được người theo dõi');
+  const ids = idList((await jsonBody(c)).user_ids).slice(0, 50);
+  const valid = ids.length ? (await all('SELECT id FROM users WHERE active = 1 AND id IN (SELECT value FROM json_each(?))', JSON.stringify(ids))).map((x) => x.id) : [];
+  await batch(valid.map((uid) => ['INSERT OR IGNORE INTO request_followers(request_id, user_id) VALUES (?,?)', [q.id, uid]]));
+  await notify(valid, { actorId: user.id, app: APP, type: 'follow', title: `${user.name} thêm bạn theo dõi đề xuất "${q.title}"`, link: `/request/${q.id}` });
+  if (valid.length) await logActivity('request', q.id, user.id, 'followers', `Thêm ${valid.length} người theo dõi`);
+  return c.json({ ok: true, added: valid.length });
+});
+
+/** Nhắc người đang đến lượt duyệt (người tạo / quản trị viên; tối đa 1 lần mỗi giờ). */
+r.post('/requests/:id/remind', async (c) => {
+  const user = c.get('user');
+  const q = await viewable(c);
+  if (!canManageRequest(user, q)) throw forbidden('Chỉ người tạo hoặc quản trị viên nhắc duyệt được');
+  if (q.status !== 'pending') throw badRequest('Đề xuất không còn chờ duyệt');
+  const recent = await get("SELECT 1 FROM activity_logs WHERE entity_type = 'request' AND entity_id = ? AND action = 'remind' AND created_at > datetime('now', '-1 hour')", q.id);
+  if (recent) throw badRequest('Vừa nhắc duyệt trong vòng 1 giờ — vui lòng chờ thêm');
+  await notifyCurrent(q.id, user, `Nhắc duyệt: đề xuất "${q.title}" đang chờ bạn duyệt`);
+  await logActivity('request', q.id, user.id, 'remind', 'Nhắc người duyệt');
+  return c.json({ ok: true });
+});
+
 r.post('/requests/:id/star', toggle('request_stars'));
 r.post('/requests/:id/follow', toggle('request_followers'));
 
@@ -627,6 +748,7 @@ r.get('/requests/:id/comments', async (c) => {
 r.post('/requests/:id/comments', async (c) => {
   const user = c.get('user');
   const q = await viewable(c);
+  if (q.comments_locked) throw forbidden('Thảo luận này đã bị khoá');
   const { content, files, parent, parentId } = await readComment(c, 'request', q.id);
   const { lastId } = await run('INSERT INTO request_comments(request_id, user_id, content, parent_id) VALUES (?,?,?,?)', q.id, user.id, content, parentId);
   await saveCommentFiles('request', q.id, lastId, user.id, files);
