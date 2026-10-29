@@ -87,7 +87,9 @@ const AssetSettings = lazyPage(() => import('./asset/AssetFlows.jsx'), 'AssetSet
 const CheckinHome = lazyPage(() => import('./hrm/Checkin.jsx'), 'CheckinHome');
 const CheckinTeam = lazyPage(() => import('./hrm/Checkin.jsx'), 'CheckinTeam');
 const CheckinSettings = lazyPage(() => import('./hrm/Checkin.jsx'), 'CheckinSettings');
-const TimeoffHome = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffHome');
+const TimeoffHome = lazyPage(() => import('./hrm/TimeoffList.jsx'), 'TimeoffHome');
+const TimeoffAll = lazyPage(() => import('./hrm/TimeoffList.jsx'), 'TimeoffAll');
+const TimeoffOverview = lazyPage(() => import('./hrm/TimeoffList.jsx'), 'TimeoffOverview');
 const TimeoffCalendar = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffCalendar');
 const TimeoffBalances = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffBalances');
 const TimeoffSettings = lazyPage(() => import('./hrm/Timeoff.jsx'), 'TimeoffSettings');
@@ -247,6 +249,8 @@ export default function App() {
       </Route>
       <Route path="/timeoff" element={<RequireApp app="timeoff"><ModuleShell app="timeoff" /></RequireApp>}>
         <Route index element={<TimeoffHome />} />
+        <Route path="all" element={<TimeoffAll />} />
+        <Route path="overview" element={<TimeoffOverview />} />
         <Route path="calendar" element={<TimeoffCalendar />} />
         <Route path="balances" element={<TimeoffBalances />} />
         <Route path="settings" element={<TimeoffSettings />} />

@@ -1,116 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { BookOpen, ChevronDown, Pencil, Plus, Save, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Pencil, Plus, Save, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { api } from '../api.js';
 import { useApp, useFetch, useToast } from '../context.jsx';
-import { Avatar, Spinner, Field, Empty, FilterSelect, useShowMore, foldVi, Dropdown, Modal, Tabs } from '../components/ui.jsx';
+import { Avatar, Spinner, Field, Empty, FilterSelect, useShowMore, foldVi, Modal, Tabs } from '../components/ui.jsx';
 import { cx } from '../utils.js';
 import { MonthNav, vnMonth } from './Checkin.jsx';
-import { fmtDay, fmtNum } from './LeavePicker.jsx';
+import { fmtNum } from './LeavePicker.jsx';
 
-const REQ_STATUS = {
-  approved: ['Đã duyệt', 'badge-green'], pending: ['Chờ duyệt', 'badge-orange'], rejected: ['Đã từ chối', 'badge-red'],
-  returned: ['Đã trả lại', 'badge-red'], cancelled: ['Đã huỷ', 'badge'],
-};
 const SESSION = { am: 'buổi sáng', pm: 'buổi chiều' };
 const thisYear = new Date().getFullYear();
 
-/** Ngày nghỉ của một đơn: "T5 29/10/2026 · buổi sáng" hoặc "T2 02/11 → T4 04/11/2026". */
-function leaveWhen(r) {
-  if (r.from === r.to) return `${fmtDay(r.from)}${SESSION[r.session] ? ` · ${SESSION[r.session]}` : ''}`;
-  return `${fmtDay(r.from).slice(0, -5)} → ${fmtDay(r.to)}`;
-}
-const TypeDot = ({ color }) => <i className="lv-dot" style={{ background: color || 'var(--muted)' }} />;
-
-/** Nút "Tạo đề xuất nghỉ" — danh sách nhóm nghỉ theo loại phép. */
-function NewLeaveButton({ groups }) {
-  if (!groups?.length) return null;
-  const byType = [];
-  for (const g of groups) {
-    const k = g.type_name || 'Khác';
-    if (!byType.length || byType[byType.length - 1].k !== k) byType.push({ k, items: [] });
-    byType[byType.length - 1].items.push(g);
-  }
-  return (
-    <Dropdown align="right" width={300} trigger={(o, t) => <button className="btn btn-primary" onClick={t}><Plus size={15} /> Tạo đề xuất <ChevronDown size={14} /></button>}>
-      {byType.map((t) => (
-        <div key={t.k}>
-          <div className="lv-menu-label">{t.k.toUpperCase()}</div>
-          {t.items.map((g) => (
-            <Link key={g.id} className="menu-item" to={`/request/new?group_id=${g.id}`}><TypeDot color={g.color || g.type_color} /> {g.name}</Link>
-          ))}
-        </div>
-      ))}
-    </Dropdown>
-  );
-}
-
-export function TimeoffHome() {
-  const { user, users } = useApp();
-  const [params] = useSearchParams();
-  const uid = Number(params.get('user_id')) || user.id;
-  const [year, setYear] = useState(thisYear);
-  const [tab, setTab] = useState('all');
-  const [ledger, setLedger] = useState(false);
-  const [data, , loading, error] = useFetch(() => api.get('/timeoff/summary', { user_id: uid, year }), [uid, year]);
-  const other = uid !== user.id ? users.find((u) => u.id === uid) : null;
-  if (error) return <div className="page"><div className="alert alert-error">{error.message}</div></div>;
-  const records = (data?.records || []).filter((r) => tab === 'all' || (tab === 'other' ? !['pending', 'approved'].includes(r.status) : r.status === tab));
-  const count = (s) => (data?.records || []).filter((r) => r.status === s).length;
-  return (
-    <div className="page">
-      <div className="page-head">
-        <h1 className="row gap-sm">{other && <Avatar name={other.name} color={other.color} size={32} />}{other ? `Nghỉ phép · ${other.name}` : 'Nghỉ phép của tôi'}</h1>
-        <div className="row gap-sm">
-          <FilterSelect value={year} onChange={setYear} options={[0, 1, 2].map((i) => ({ value: thisYear - i, label: `Năm ${thisYear - i}` }))} />
-          <button className="btn" onClick={() => setLedger(true)}><BookOpen size={15} /> Sổ quỹ</button>
-          {!other && <NewLeaveButton groups={data?.groups} />}
-        </div>
-      </div>
-      {loading && !data ? <Spinner /> : (
-        <>
-          {!data.groups.length && <div className="alert alert-info">Chưa có nhóm nghỉ nào. Quản trị viên vào Timeoff › Cài đặt để tạo.</div>}
-          <div className="stat-row">
-            <div className="stat-tile"><div className="stat-label">Còn có thể đề xuất</div><div className="stat-value text-green">{fmtNum(data.available)}</div><small className="muted">ngày, đã trừ đơn chờ duyệt</small></div>
-            <div className="stat-tile"><div className="stat-label">Đã duyệt trong chu kỳ</div><div className="stat-value">{data.cycle.approved}</div><small className="muted">{fmtDay(data.cycle.start).slice(3)} – {fmtDay(data.cycle.end).slice(3)}</small></div>
-            {data.funds.map((f) => (
-              <div key={f.code} className="stat-tile" title={`Cấp ${fmtNum(f.granted)} · điều chỉnh ${fmtNum(f.adjusted)} · đã dùng ${fmtNum(f.used)} · chờ duyệt ${fmtNum(f.pending)}`}>
-                <div className="stat-label">{f.name} {data.year}</div>
-                <div className={cx('stat-value', f.remaining < 0 && 'text-red')}>{fmtNum(f.remaining)}<small className="muted"> / {fmtNum(f.total)}</small></div>
-                <small className="muted">đã dùng {fmtNum(f.used)}{f.pending ? ` · chờ ${fmtNum(f.pending)}` : ''}</small>
-              </div>
-            ))}
-          </div>
-          <div className="card">
-            <Tabs value={tab} onChange={setTab} tabs={[
-              { value: 'all', label: `Tất cả (${data.records.length})` }, { value: 'pending', label: `Chờ duyệt (${count('pending')})` },
-              { value: 'approved', label: `Đã duyệt (${count('approved')})` }, { value: 'other', label: 'Từ chối / huỷ' },
-            ]} />
-            {!records.length ? <Empty title="Chưa có đơn nghỉ nào" /> : (
-              <div className="table-wrap"><table className="table">
-                <thead><tr><th>Đề xuất</th><th>Nhóm</th><th>Ngày nghỉ</th><th className="num">Số ngày</th><th>Trừ quỹ</th><th>Trạng thái</th></tr></thead>
-                <tbody>{records.map((r) => (
-                  <tr key={r.id}>
-                    <td><Link className="link" to={`/request/${r.id}`}>{r.title}</Link>{r.reason && <small className="muted block">{r.reason}</small>}
-                      {r.warnings?.length > 0 && <small className="text-orange block">⚠ {r.warnings.join(' · ')}</small>}</td>
-                    <td><span className="row gap-xs"><TypeDot color={r.color_type} />{r.group_name}</span>{!r.paid && <small className="text-red block">Không lương</small>}</td>
-                    <td>{leaveWhen(r)}{r.items.length > 1 && r.items.some((i) => i.value < 1) && <small className="muted block">{r.items.filter((i) => i.value < 1).length} ngày nghỉ nửa ca</small>}</td>
-                    <td className="num"><span className="badge">{fmtNum(r.days)}</span></td>
-                    <td>{Object.entries(r.alloc).map(([k, v]) => `${k} ${fmtNum(v)}`).join(' · ') || '—'}</td>
-                    <td><span className={cx('badge', REQ_STATUS[r.status]?.[1])}>{REQ_STATUS[r.status]?.[0] || r.status}</span></td>
-                  </tr>))}</tbody>
-              </table></div>
-            )}
-          </div>
-        </>
-      )}
-      {ledger && <LedgerModal uid={uid} year={year} onClose={() => setLedger(false)} />}
-    </div>
-  );
-}
-
 const LEDGER_KIND = { grant: 'Cấp đầu năm', adjust: 'Điều chỉnh', request: 'Đơn nghỉ đã duyệt' };
-function LedgerModal({ uid, year, onClose }) {
+export function LedgerModal({ uid, year, onClose }) {
   const [data] = useFetch(() => api.get('/timeoff/ledger', { user_id: uid, year }), [uid, year]);
   return (
     <Modal title={`Sổ quỹ ngày nghỉ ${year}`} onClose={onClose} width={720}>
@@ -244,6 +146,7 @@ export function TimeoffBalances() {
 }
 
 // ================================================================ Cài đặt (quản trị viên)
+const CANCEL_ROLES = { admin: 'Quản trị viên', confirmer: 'Người xác nhận (nhân sự)', approver: 'Người duyệt', manager: 'Quản lý trực tiếp', creator: 'Người tạo' };
 const newId = () => `n${Math.random().toString(36).slice(2, 8)}`;
 const ruleText = (g) => [
   g.funds.length ? `Trừ ${g.funds.join(' → ')}` : 'Không trừ quỹ',
@@ -402,7 +305,15 @@ export function TimeoffSettings() {
           </Field>
           <label className="check"><input type="checkbox" checked={st.auto_deduct} onChange={(e) => setSt({ ...st, auto_deduct: e.target.checked })} /> Tự động trừ phép theo thứ tự quỹ của nhóm (tắt = chỉ trừ quỹ đầu tiên)</label>
           <label className="check"><input type="checkbox" checked={st.count_saturday} onChange={(e) => setSt({ ...st, count_saturday: e.target.checked })} /> Thứ 7 là ngày có ca (tính vào ngày nghỉ)</label>
+          <label className="check"><input type="checkbox" checked={st.confirm_after_end} onChange={(e) => setSt({ ...st, confirm_after_end: e.target.checked })} /> Chỉ cho xác nhận sau khi qua ngày nghỉ cuối cùng của đơn</label>
         </div>
+        <h4 className="mt">Cấu hình phân quyền</h4>
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Hành động</th>{Object.entries(CANCEL_ROLES).map(([k, v]) => <th key={k} className="center">{v}</th>)}</tr></thead>
+          <tbody><tr><td>Huỷ đề xuất chưa được duyệt hoàn toàn</td>
+            {Object.keys(CANCEL_ROLES).map((k) => <td key={k} className="center"><input type="checkbox" aria-label={CANCEL_ROLES[k]} checked={!!st.cancel_roles?.[k]}
+              onChange={(e) => setSt({ ...st, cancel_roles: { ...st.cancel_roles, [k]: e.target.checked } })} /></td>)}</tr></tbody>
+        </table></div>
         <button className="btn btn-primary mt" onClick={() => put('/timeoff/settings', st, 'Đã lưu cài đặt')}><Save size={15} /> Lưu cài đặt</button>
       </div>
 

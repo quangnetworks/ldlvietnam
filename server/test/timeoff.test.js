@@ -17,6 +17,11 @@ before(async () => {
 });
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
+async function tokenOf(username) {
+  const res = await app.fetch(new Request(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password: '123456' }) }));
+  return (await res.json()).token;
+}
+
 async function login(username, password = '123456') {
   const res = await app.fetch(new Request(`${base}/auth/login`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }),
@@ -35,7 +40,7 @@ async function login(username, password = '123456') {
     const r = await app.fetch(new Request(base + url, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd }));
     return { status: r.status, data: await r.json() };
   };
-  return { user, send, get: (u) => call('GET', u), post: (u, b) => call('POST', u, b), put: (u, b) => call('PUT', u, b) };
+  return { user, send, del: (u) => call('DELETE', u), get: (u) => call('GET', u), post: (u, b) => call('POST', u, b), put: (u, b) => call('PUT', u, b) };
 }
 
 test('timeoff v2: leave groups with shifts, funds deducted in order, balance limit, group rules, overlap and ledger', async () => {
@@ -112,4 +117,65 @@ test('timeoff v2: leave groups with shifts, funds deducted in order, balance lim
   const g = (await pl.get(`/request-groups/${gid}`)).data;
   assert.equal(g.leave.rule_mode, 'warn');
   assert.equal(g.shifts.length, 2);
+});
+
+test('timeoff T2: proxy leave, HR confirmation, cancel permissions, month lock, all-requests list, export and reminders', async () => {
+  const admin = await login('admin');
+  const hr = await login('chilan');
+  const pl = await login('phuonglinh');
+  const kd = await login('truongkd');
+  const gid = (await admin.post('/request-groups', { name: 'Công tác (thử)', category: 'Nghỉ phép & công tác', flow: 'sequential', custom_approvers: true,
+    fields: [{ key: 'reason', label: 'Lý do', type: 'textarea', required: true }] })).data.id;
+  assert.equal((await admin.put(`/timeoff/policies/${gid}`, { type_id: 3, funds: [], confirm: true, allow_proxy: true })).status, 200);
+  const send = (who, items, extra = {}) => who.send('/requests', { group_id: gid, data: JSON.stringify({ reason: 'Đi NPP', items }), approvers: admin.user.id, ...extra });
+
+  // tạo hộ: quản lý cho cấp dưới được, nhân viên cho quản lý thì không
+  const p = await send(kd, [{ date: '2027-06-07' }], { on_behalf_of: pl.user.id });
+  assert.equal(p.status, 201, JSON.stringify(p.data));
+  assert.equal(p.data.creator_id, pl.user.id);
+  assert.equal(p.data.data.leave.proxy_by.id, kd.user.id);
+  assert.equal((await send(pl, [{ date: '2027-06-08' }], { on_behalf_of: kd.user.id })).status, 403);
+  // nhân sự xem được đơn nghỉ của người khác
+  assert.equal((await hr.get(`/requests/${p.data.id}`)).status, 200);
+
+  // quyền huỷ: mặc định người tạo được, quản lý trực tiếp thì không — bật trong cài đặt
+  const c1 = (await send(pl, [{ date: '2027-06-09' }])).data;
+  assert.equal((await kd.post(`/requests/${c1.id}/cancel`)).status, 403);
+  const st = (await admin.get('/timeoff/settings')).data;
+  await admin.put('/timeoff/settings', { ...st, cancel_roles: { ...st.cancel_roles, manager: true } });
+  assert.equal((await kd.post(`/requests/${c1.id}/cancel`)).status, 200);
+
+  // duyệt → chờ nhân sự xác nhận
+  assert.equal((await admin.post(`/requests/${p.data.id}/decide`, { action: 'approve' })).status, 200);
+  const toConfirm = (await hr.get('/timeoff/requests?role=confirm')).data;
+  assert.ok(toConfirm.items.some((x) => x.id === p.data.id && x.stage === 'to_confirm'));
+  assert.equal((await pl.post(`/timeoff/requests/${p.data.id}/confirm`, {})).status, 403);
+  assert.equal((await hr.get(`/requests/${p.data.id}`)).data.leave_state.can_confirm, true);
+  assert.equal((await hr.post(`/timeoff/requests/${p.data.id}/confirm`, { note: 'Đã đối chiếu' })).status, 200);
+  assert.equal((await hr.post(`/timeoff/requests/${p.data.id}/confirm`, {})).status, 400);
+  const mine = (await pl.get('/timeoff/requests?role=mine')).data;
+  assert.equal(mine.items.find((x) => x.id === p.data.id).stage, 'confirmed');
+  // nhân viên chỉ thấy đơn của mình / liên quan; quản lý thấy cấp dưới
+  assert.ok((await kd.get('/timeoff/requests?role=managed')).data.items.some((x) => x.user_id === pl.user.id));
+  assert.equal((await pl.get('/timeoff/requests')).data.items.some((x) => x.user_id === kd.user.id), false);
+
+  // khoá kỳ 06/2027: không tạo / huỷ / duyệt đơn có ngày trong kỳ
+  const open = (await send(pl, [{ date: '2027-06-21' }])).data;
+  assert.equal((await pl.post('/timeoff/locks', { month: '2027-06' })).status, 403);
+  assert.equal((await admin.post('/timeoff/locks', { month: '2027-06' })).status, 200);
+  assert.equal((await send(pl, [{ date: '2027-06-22' }])).status, 423);
+  assert.equal((await pl.post(`/requests/${open.id}/cancel`)).status, 423);
+  assert.equal((await admin.post(`/requests/${open.id}/decide`, { action: 'approve' })).status, 423);
+  assert.equal((await send(pl, [{ date: '2027-07-05' }])).status, 201);
+
+  // nhắc duyệt: admin đang chờ duyệt đơn 21/06 và 05/07
+  const rm = (await hr.post('/timeoff/remind', { kind: 'approve' })).data;
+  assert.ok(rm.people >= 1 && rm.requests >= 2);
+  assert.equal((await pl.post('/timeoff/remind', { kind: 'approve' })).status, 403);
+
+  // xuất Excel theo ca / tổng hợp
+  const res = await app.fetch(new Request(`${base}/timeoff/export?kind=shift&from=2027-06-01&to=2027-06-30`, { headers: { Authorization: `Bearer ${await tokenOf('chilan')}` } }));
+  const text = await res.text();
+  assert.match(text, /Ngày,"Ca","Số công"|"Ngày","Ca","Số công"/);
+  assert.match(text, /07\/06\/2027","Cả ngày"/);
 });

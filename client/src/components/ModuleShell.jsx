@@ -5,7 +5,9 @@ import { SideToggle, useSideCollapsed } from './Sidebar.jsx';
 import {
   LayoutDashboard, Users2, Settings, Fingerprint, UsersRound, Plane, CalendarDays, Scale, FolderOpen, Building2, Share2, Clock3,
   Trash2, Menu, FileSignature, TrendingUp, BarChart3, Package, Boxes, UserCheck, Users, UserCog, Network, Shirt, Store, ClipboardList, Calculator,
+  ListChecks, LayoutGrid,
 } from 'lucide-react';
+import { TimeoffMetaProvider, TimeoffGroupNav } from '../hrm/timeoffMeta.jsx';
 import { api } from '../api.js';
 import { useApp, useFetch } from '../context.jsx';
 import { AppSwitcher, NotificationBell, UserMenu } from './shell.jsx';
@@ -30,7 +32,9 @@ const NAV = {
     { to: '/checkin/settings', label: 'Cài đặt', icon: Settings, admin: true },
   ],
   timeoff: [
-    { to: '/timeoff', end: true, label: 'Nghỉ phép của tôi', icon: Plane },
+    { to: '/timeoff', end: true, label: 'Trang chủ', icon: Plane },
+    { to: '/timeoff/all', label: 'Tất cả đề xuất', icon: ListChecks },
+    { to: '/timeoff/overview', label: 'Tổng quan', icon: LayoutGrid },
     { to: '/timeoff/calendar', label: 'Lịch nghỉ công ty', icon: CalendarDays },
     { to: '/timeoff/balances', label: 'Quỹ ngày nghỉ', icon: Scale, hr: true },
     { to: '/timeoff/settings', label: 'Cài đặt', icon: Settings, admin: true },
@@ -67,7 +71,7 @@ export default function ModuleShell({ app }) {
   // mục chỉ dành cho quản lý nhân sự (HRM)
   const [hrMeta] = useFetch(() => (app === 'hrm' || app === 'timeoff' ? api.get('/hrm/meta') : Promise.resolve(null)), [app]);
   const [assetMeta] = useFetch(() => (app === 'asset' ? api.get('/asset/meta') : Promise.resolve(null)), [app]);
-  return (
+  const shell = (
     <div className={cx('office', collapsed && 'side-collapsed')}>
       <header className="topbar">
         <button className="icon-btn on-dark mobile-only" onClick={() => setOpen(!open)} aria-label="Menu"><Menu size={20} /></button>
@@ -87,10 +91,13 @@ export default function ModuleShell({ app }) {
               <n.icon size={15} /> <span className="nav-label">{n.label}</span>
             </NavLink>
           ))}
+          {app === 'timeoff' && <TimeoffGroupNav />}
           <SideToggle collapsed={collapsed} onToggle={toggleCollapsed} />
         </aside>
         <main className="office-main"><PageOutlet /></main>
       </div>
     </div>
   );
+  // LDL Timeoff: nhóm nghỉ / ca dùng chung cho menu trái và các trang
+  return app === 'timeoff' ? <TimeoffMetaProvider>{shell}</TimeoffMetaProvider> : shell;
 }

@@ -8,7 +8,7 @@
  * Số dư quỹ = cấp (sổ cái 'grant', chưa cấp thì số mặc định của quỹ) + điều chỉnh − Σ alloc của đơn đã duyệt.
  */
 import { all, get, run, getSetting } from './db.js';
-import { badRequest } from './util.js';
+import { badRequest, HttpError } from './util.js';
 
 const VN_OFFSET = 7 * 3600 * 1000;
 export const vnToday = () => new Date(Date.now() + VN_OFFSET).toISOString().slice(0, 10);
@@ -21,9 +21,14 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
 
 export const RULE_MODES = ['warn', 'block'];
+/** Ai được huỷ đơn nghỉ chưa duyệt xong (ma trận quyền "Huỷ đề xuất chưa được duyệt hoàn toàn"). */
+export const CANCEL_ROLES = { admin: 'Quản trị viên', confirmer: 'Người xác nhận (nhân sự)', approver: 'Người duyệt', manager: 'Quản lý trực tiếp', creator: 'Người tạo' };
+const CANCEL_DEFAULT = { admin: true, confirmer: true, approver: false, manager: false, creator: true };
 
 export async function timeoffSettings() {
-  const st = { group_id: null, annual_days: 12, count_saturday: false, cycle_start_day: 1, auto_deduct: true, ...parseJson((await getSetting('timeoff_settings')) || '{}', {}) };
+  const st = { group_id: null, annual_days: 12, count_saturday: false, cycle_start_day: 1, auto_deduct: true, confirm_after_end: false, ...parseJson((await getSetting('timeoff_settings')) || '{}', {}) };
+  st.cancel_roles = { ...CANCEL_DEFAULT, ...(st.cancel_roles || {}) };
+  st.confirm_after_end = !!st.confirm_after_end;
   if (!st.group_id) st.group_id = (await get("SELECT id FROM request_groups WHERE name = 'Đề xuất nghỉ phép'"))?.id ?? null;
   if (!st.early_group_id) st.early_group_id = (await get("SELECT id FROM request_groups WHERE name = 'Đề xuất đi muộn / về sớm'"))?.id ?? null;
   st.cycle_start_day = Math.min(28, Math.max(1, Number(st.cycle_start_day) || 1));
@@ -126,6 +131,22 @@ function kindRule(kind) {
   return { funds: /phep nam/.test(k), paid: !/khong luong/.test(k) };
 }
 
+// ---------------------------------------------------------------- khoá kỳ
+export const lockedMonths = async () => new Set((await all('SELECT month FROM leave_locks')).map((x) => x.month));
+
+/** Chặn thao tác trên đơn có ngày nghỉ trong kỳ đã khoá (423). */
+export async function assertUnlocked(items, locked = null) {
+  const set = locked || (await lockedMonths());
+  const hit = [...new Set((items || []).map((i) => String(i.date).slice(0, 7)))].find((m) => set.has(m));
+  if (hit) throw new HttpError(423, `Kỳ ${hit.slice(5)}/${hit.slice(0, 4)} đã khoá chốt công — liên hệ quản trị viên Timeoff để mở khoá`);
+}
+
+/** Dữ liệu nghỉ đã lưu trên một đề xuất (null nếu không phải đơn nghỉ). */
+export function leaveOfRequest(q) {
+  const d = parseJson(q?.data || '{}', {});
+  return d.leave && Array.isArray(d.leave.items) ? d.leave : null;
+}
+
 // ---------------------------------------------------------------- quỹ
 export const leaveFunds = () => all('SELECT * FROM leave_funds ORDER BY sort, id');
 
@@ -137,10 +158,12 @@ export async function leaveRequests({ userId = null, statuses = ['approved', 'pe
   const where = [`q.group_id IN (SELECT value FROM json_each(?))`, `q.status IN (SELECT value FROM json_each(?))`];
   const params = [JSON.stringify(ids), JSON.stringify(statuses)];
   if (userId) { where.push('q.creator_id = ?'); params.push(userId); }
-  const rows = await all(`SELECT q.id, q.group_id, q.title, q.status, q.data, q.creator_id, q.created_at, u.name, u.color, u.title AS user_title,
-      d.name AS department_name, g.name AS group_name, p.type_id, p.color AS group_color, t.name AS type_name, t.color AS type_color
+  const rows = await all(`SELECT q.id, q.group_id, q.title, q.status, q.data, q.creator_id, q.created_at, q.deadline_at, u.name, u.color, u.title AS user_title,
+      d.name AS department_name, g.name AS group_name, p.type_id, p.color AS group_color, p.confirm AS confirm_required, t.name AS type_name, t.color AS type_color,
+      lc.confirmed_at, cu.name AS confirmed_by_name
     FROM requests q JOIN users u ON u.id = q.creator_id LEFT JOIN departments d ON d.id = u.department_id
     LEFT JOIN request_groups g ON g.id = q.group_id LEFT JOIN leave_policies p ON p.group_id = q.group_id LEFT JOIN leave_types t ON t.id = p.type_id
+    LEFT JOIN leave_confirmations lc ON lc.request_id = q.id LEFT JOIN users cu ON cu.id = lc.user_id
     WHERE ${where.join(' AND ')} ORDER BY q.created_at DESC`, ...params);
   const policies = new Map();
   const out = [];
@@ -158,7 +181,8 @@ export async function leaveRequests({ userId = null, statuses = ['approved', 'pe
       user_title: q.user_title, department_name: q.department_name, type_id: q.type_id, type_name: q.type_name, color_type: q.group_color || q.type_color,
       kind: data.kind || q.type_name || q.group_name || 'Nghỉ phép', reason: data.reason || '', from: lv.from, to: lv.to, days: lv.days, items: lv.items,
       session: single ? single.session : (lv.items[lv.items.length - 1].session === 'full' ? 'full' : lv.items[lv.items.length - 1].session),
-      paid: lv.paid !== false, alloc: lv.alloc || {}, year: lv.year, warnings: lv.warnings || [], created_at: q.created_at });
+      paid: lv.paid !== false, alloc: lv.alloc || {}, year: lv.year, warnings: lv.warnings || [], created_at: q.created_at, deadline_at: q.deadline_at || null, proxy_by: lv.proxy_by || null,
+      confirm_required: !!q.confirm_required, confirmed_at: q.confirmed_at || null, confirmed_by_name: q.confirmed_by_name || null });
   }
   return out;
 }
@@ -213,6 +237,7 @@ export async function prepareLeave(policy, data, { userId, requestId = null, str
   const leave = { ...base, alloc: {}, warnings: [] };
   if (!strict) return { ...leave, alloc: base.alloc };
   if (!leave.items.length) throw badRequest('Vui lòng chọn ngày nghỉ (ngày có ca làm việc)');
+  await assertUnlocked(leave.items);
 
   // trùng với đơn khác của chính người đó
   const others = (await leaveRequests({ userId, ctx })).filter((r) => r.id !== requestId);

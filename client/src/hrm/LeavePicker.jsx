@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarPlus, CalendarRange, Info, Trash2, TriangleAlert } from 'lucide-react';
+import { CalendarPlus, CalendarRange, CheckCircle2, Info, Trash2, TriangleAlert } from 'lucide-react';
 import { cx } from '../utils.js';
 
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
@@ -100,7 +100,8 @@ export function LeavePicker({ shifts = [], value = [], onChange, countSaturday =
 }
 
 /** Tóm tắt đơn nghỉ trên trang chi tiết đề xuất: ngày × ca, số ngày, quỹ bị trừ, cảnh báo luật. */
-export function LeaveSummary({ leave, shifts = [] }) {
+export function LeaveSummary({ leave, shifts = [], state, onConfirm }) {
+  const [note, setNote] = useState('');
   if (!leave?.items?.length) return null;
   const byId = Object.fromEntries(shifts.map((s) => [s.id, s]));
   const alloc = Object.entries(leave.alloc || {});
@@ -119,6 +120,17 @@ export function LeaveSummary({ leave, shifts = [] }) {
             {i.value < 1 && <span className="badge">{fmtNum(i.value)}</span>}</li>
         ))}
       </ul>
+      {leave.proxy_by && <p className="muted small">Tạo hộ bởi {leave.proxy_by.name}</p>}
+      {state?.confirm_required && (
+        <div className={cx('lv-confirm', state.confirmed_at && 'done')}>
+          {state.confirmed_at
+            ? <span><CheckCircle2 size={15} /> Nhân sự đã xác nhận{state.confirmed_by_name ? ` · ${state.confirmed_by_name}` : ''} · {String(state.confirmed_at).slice(0, 16).replace(/(\d+)-(\d+)-(\d+) /, '$3/$2/$1 ')}{state.confirm_note ? ` — ${state.confirm_note}` : ''}</span>
+            : state.can_confirm ? (
+              <div className="row gap-sm wrap"><input className="input input-sm grow" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú xác nhận (không bắt buộc)" />
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => onConfirm?.(note)}><CheckCircle2 size={14} /> Xác nhận</button></div>
+            ) : <span className="muted">{state.wait_until_end ? 'Chờ nhân sự xác nhận sau khi kết thúc ngày nghỉ' : 'Chờ nhân sự xác nhận sau khi duyệt'}</span>}
+        </div>
+      )}
       {leave.warnings?.length > 0 && <div className="alert alert-warn small"><TriangleAlert size={14} /> Vi phạm luật nhóm (chỉ cảnh báo): {leave.warnings.join(' · ')}</div>}
     </div>
   );

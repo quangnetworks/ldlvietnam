@@ -1,6 +1,6 @@
 /** HRM+ modules: LDL HRM (hồ sơ nhân sự), LDL Checkin (chấm công), LDL Timeoff (nghỉ phép). */
 import { Hono } from 'hono';
-import { all, get, run, batch, getSetting, setSetting, notify } from '../db.js';
+import { all, get, run, batch, getSetting, setSetting, notify, logActivity } from '../db.js';
 import { requireAdmin, underSql, isSubordinate, hashPassword } from '../auth.js';
 import { badRequest, notFound, forbidden, toInt, idList, jsonBody, formBody, storeFiles, removeFile, sendFile } from '../util.js';
 import { publicFileLink } from '../files.js';
@@ -8,7 +8,9 @@ import { searchClause } from '../search.js';
 import { audit, DEFAULT_GRANT_SQL } from '../platform.js';
 import { assignStmt, fillVacancyStmts, industryOf, refreshSalesRoleStmt, salesSettings, vacateStmts, vacateUser } from './territory.js';
 import { clientIp, ipMatches, validIpRule } from '../security.js';
-import { timeoffSettings, leaveRequests, leaveContext, balancesOf, cycleOf, leaveFunds, leaveGroupIds, normalizePolicy, policyOf, RULE_MODES } from '../leave.js';
+import { timeoffSettings, leaveRequests, leaveContext, balancesOf, cycleOf, leaveFunds, leaveGroupIds, normalizePolicy, policyOf, RULE_MODES, leaveOfRequest, CANCEL_ROLES } from '../leave.js';
+
+const fold = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
 
 const r = new Hono();
 const SALES_ORDER = ['NSM', 'RSM', 'ASM', 'SS', 'PG', 'SREP', 'SREP_KA'];
@@ -1411,6 +1413,169 @@ r.delete('/timeoff/policies/:gid', requireAdmin, async (c) => {
   return c.json({ ok: true });
 });
 
+// ---------------- T2: tất cả đề xuất (theo vai trò), xác nhận, khoá kỳ, nhắc, xuất Excel
+/** Trạng thái hiển thị của đơn nghỉ: thêm "chờ xác nhận" / "đã xác nhận" sau khi duyệt. */
+const leaveStage = (x) => (x.status !== 'approved' || !x.confirm_required ? x.status : x.confirmed_at ? 'confirmed' : 'to_confirm');
+
+/** Đơn nghỉ người xem được thấy + bộ lọc (dùng chung cho danh sách và xuất Excel). */
+async function leaveList(user, q) {
+  const hr = await isHrManager(user);
+  const all_ = await leaveRequests({ statuses: LEAVE_STATUSES });
+  const subs = new Set((await all(`SELECT u.id FROM users u WHERE ${underSql('u.id')}`, user.id)).map((x) => x.id));
+  const approving = new Set((await all('SELECT request_id FROM request_approvers WHERE user_id = ?', user.id)).map((x) => x.request_id));
+  const turn = new Set((await all(`SELECT a.request_id FROM request_approvers a JOIN requests q ON q.id = a.request_id WHERE a.user_id = ? AND a.status = 'pending' AND q.status = 'pending'
+    AND (q.flow = 'any' OR a.step = (SELECT MIN(step) FROM request_approvers x WHERE x.request_id = q.id AND x.status = 'pending'))`, user.id)).map((x) => x.request_id));
+  const following = new Set((await all('SELECT request_id FROM request_followers WHERE user_id = ?', user.id)).map((x) => x.request_id));
+  const visible = all_.filter((x) => hr || x.user_id === user.id || subs.has(x.user_id) || approving.has(x.id) || following.has(x.id));
+  const role = q.role || 'all';
+  const byRole = visible.filter((x) => ({
+    all: true, mine: x.user_id === user.id, to_me: approving.has(x.id), my_turn: turn.has(x.id), managed: subs.has(x.user_id),
+    confirm: hr && leaveStage(x) === 'to_confirm', following: following.has(x.id),
+  }[role] ?? true));
+  const fq = fold(String(q.q || '').trim());
+  const gid = toInt(q.group_id);
+  const uid = toInt(q.user_id);
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(q.from || '') ? q.from : null;
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(q.to || '') ? q.to : null;
+  const filtered = byRole.filter((x) => (!gid || x.group_id === gid) && (!uid || x.user_id === uid) && (!from || x.to >= from) && (!to || x.from <= to)
+    && (!fq || fold(`${x.title} ${x.name} ${x.group_name}`).includes(fq)));
+  const counts = {};
+  for (const x of filtered) { const s = leaveStage(x); counts[s] = (counts[s] || 0) + 1; }
+  const status = q.status || '';
+  const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  const overdue = (x) => x.status === 'pending' && x.deadline_at && x.deadline_at < now;
+  counts.my_turn = filtered.filter((x) => turn.has(x.id)).length;
+  counts.overdue = filtered.filter(overdue).length;
+  const items = filtered.filter((x) => !status || leaveStage(x) === status || (status === 'approved' && ['to_confirm', 'confirmed'].includes(leaveStage(x)))
+    || (status === 'my_turn' && turn.has(x.id)) || (status === 'overdue' && overdue(x)))
+    .map((x) => ({ ...x, stage: leaveStage(x), my_turn: turn.has(x.id), overdue: !!overdue(x) }));
+  const sort = q.sort || 'created';
+  items.sort((a, b) => (sort === 'start' ? b.from.localeCompare(a.from) : sort === 'name' ? a.name.localeCompare(b.name, 'vi') : String(b.created_at).localeCompare(String(a.created_at))));
+  return { hr, items, counts, total: filtered.length };
+}
+
+/** Nhóm nghỉ người dùng tạo được (menu trái của Timeoff, nút Tạo đề xuất). */
+r.get('/timeoff/groups', async (c) => c.json({ groups: await leaveGroupsFor(c.get('user')), is_hr: await isHrManager(c.get('user')),
+  shifts: await all('SELECT id, name, start_time, end_time, value FROM work_shifts ORDER BY sort, start_time, id'), types: await all('SELECT * FROM leave_types ORDER BY sort, id') }));
+
+r.get('/timeoff/requests', async (c) => {
+  const user = c.get('user');
+  const q = c.req.query();
+  const { hr, items, counts, total } = await leaveList(user, q);
+  const limit = q.all === '1' ? 3000 : 20; // all=1: lưới Tổng quan
+  const page = Math.max(1, toInt(q.page) || 1);
+  return c.json({ is_hr: hr, counts, total, filtered: items.length, page, limit, items: items.slice((page - 1) * limit, page * limit).map(({ alloc, ...x }) => ({ ...x, alloc })) });
+});
+
+const STAGE_TEXT = { pending: 'Đang chờ duyệt', approved: 'Đã phê duyệt', to_confirm: 'Chờ xác nhận', confirmed: 'Đã xác nhận', rejected: 'Đã từ chối', returned: 'Đã trả lại', cancelled: 'Đã huỷ' };
+const leaveCsvCell = (v) => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+const csv = (rows, name) => new Response(`﻿${rows.map((r2) => r2.map(leaveCsvCell).join(',')).join('\r\n')}`, {
+  headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` },
+});
+const dmy = (d) => (d ? d.split('-').reverse().join('/') : '');
+
+/** Xuất Excel (CSV): theo đơn, theo ca (mỗi ngày × ca một dòng) hoặc tổng hợp ngày nghỉ theo nhân sự. */
+r.get('/timeoff/export', async (c) => {
+  const user = c.get('user');
+  const q = c.req.query();
+  const { items } = await leaveList(user, q);
+  const kind = q.kind || 'request';
+  const shifts = Object.fromEntries((await all('SELECT id, name, start_time, end_time FROM work_shifts')).map((s) => [s.id, s]));
+  const codes = Object.fromEntries((await all('SELECT user_id, employee_code FROM hr_profiles')).map((x) => [x.user_id, x.employee_code]));
+  const tag = `${q.from || ''}${q.to ? `_${q.to}` : ''}` || vnDate();
+  if (kind === 'shift') {
+    const rows = [['Mã NV', 'Nhân sự', 'Phòng ban', 'Nhóm', 'Ngày', 'Ca', 'Số công', 'Có lương', 'Trạng thái', 'Mã đề xuất']];
+    for (const x of items) {
+      for (const i of x.items) {
+        if ((q.from && i.date < q.from) || (q.to && i.date > q.to)) continue;
+        const label = i.shifts?.length ? i.shifts.map((id) => (shifts[id] ? `${shifts[id].start_time}-${shifts[id].end_time}` : `#${id}`)).join(' · ') : 'Cả ngày';
+        rows.push([codes[x.user_id], x.name, x.department_name, x.group_name, dmy(i.date), label, i.value, x.paid ? 'Có' : 'Không', STAGE_TEXT[x.stage], x.id]);
+      }
+    }
+    return csv(rows, `don-nghi-theo-ca-${tag}.csv`);
+  }
+  if (kind === 'summary') {
+    const by = new Map();
+    const types = [...new Set(items.map((x) => x.type_name || x.group_name))];
+    for (const x of items.filter((y) => ['approved', 'to_confirm', 'confirmed'].includes(y.stage))) {
+      const days = x.items.filter((i) => (!q.from || i.date >= q.from) && (!q.to || i.date <= q.to)).reduce((n, i) => n + i.value, 0);
+      if (!by.has(x.user_id)) by.set(x.user_id, { name: x.name, dep: x.department_name, paid: 0, unpaid: 0, t: {} });
+      const u = by.get(x.user_id);
+      u[x.paid ? 'paid' : 'unpaid'] += days;
+      u.t[x.type_name || x.group_name] = (u.t[x.type_name || x.group_name] || 0) + days;
+    }
+    const rows = [['Mã NV', 'Nhân sự', 'Phòng ban', ...types, 'Có lương', 'Không lương', 'Tổng']];
+    for (const [id, u] of by) rows.push([codes[id], u.name, u.dep, ...types.map((t) => u.t[t] || 0), u.paid, u.unpaid, u.paid + u.unpaid]);
+    return csv(rows, `tong-hop-ngay-nghi-${tag}.csv`);
+  }
+  const rows = [['Mã đề xuất', 'Tiêu đề', 'Mã NV', 'Nhân sự', 'Phòng ban', 'Nhóm', 'Loại phép', 'Từ ngày', 'Đến ngày', 'Số ngày', 'Trừ quỹ', 'Có lương', 'Lý do', 'Trạng thái', 'Ngày tạo', 'Tạo hộ bởi']];
+  for (const x of items) {
+    rows.push([x.id, x.title, codes[x.user_id], x.name, x.department_name, x.group_name, x.type_name, dmy(x.from), dmy(x.to), x.days,
+      Object.entries(x.alloc).map(([k, v]) => `${k} ${v}`).join('; '), x.paid ? 'Có' : 'Không', x.reason, STAGE_TEXT[x.stage], String(x.created_at).slice(0, 10), x.proxy_by?.name || '']);
+  }
+  return csv(rows, `don-nghi-${tag}.csv`);
+});
+
+/** Nhân sự xác nhận đơn nghỉ đã duyệt (nhóm bật "Cần nhân sự xác nhận"). */
+r.post('/timeoff/requests/:id/confirm', async (c) => {
+  const user = c.get('user');
+  await requireHr(c);
+  const id = toInt(c.req.param('id'));
+  const q = await get('SELECT id, title, status, group_id, creator_id, data FROM requests WHERE id = ?', id);
+  const lv = q ? leaveOfRequest(q) : null;
+  if (!lv) throw notFound('Đơn nghỉ không tồn tại');
+  const policy = await policyOf(q.group_id);
+  if (!policy?.confirm) throw badRequest('Nhóm nghỉ này không cần xác nhận');
+  if (q.status !== 'approved') throw badRequest('Chỉ xác nhận đơn đã được duyệt');
+  const st = await timeoffSettings();
+  if (st.confirm_after_end && vnDate() <= lv.to) throw badRequest(`Chỉ xác nhận sau khi kết thúc ngày nghỉ cuối cùng (${dmy(lv.to)})`);
+  const note = String((await jsonBody(c)).note || '').trim().slice(0, 500) || null;
+  const { changes } = await run('INSERT OR IGNORE INTO leave_confirmations(request_id, user_id, note) VALUES (?,?,?)', id, user.id, note);
+  if (!changes) throw badRequest('Đơn đã được xác nhận');
+  await logActivity('request', id, user.id, 'confirmed', `Nhân sự xác nhận đơn nghỉ${note ? `: ${note}` : ''}`);
+  await notify(q.creator_id, { actorId: user.id, app: 'timeoff', type: 'approved', title: `${user.name} đã xác nhận đơn nghỉ "${q.title}"`, link: `/request/${id}` });
+  return c.json({ ok: true });
+});
+
+/** Khoá kỳ đã chốt công (tháng): không tạo / sửa / duyệt / huỷ đơn nghỉ trong kỳ. */
+r.get('/timeoff/locks', async (c) => c.json(await all('SELECT l.month, l.locked_at, u.name AS by_name FROM leave_locks l LEFT JOIN users u ON u.id = l.locked_by ORDER BY l.month DESC')));
+r.post('/timeoff/locks', requireAdmin, async (c) => {
+  const month = String((await jsonBody(c)).month || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw badRequest('Tháng không hợp lệ (YYYY-MM)');
+  await run('INSERT OR IGNORE INTO leave_locks(month, locked_by) VALUES (?,?)', month, c.get('user').id);
+  await audit(c.get('user').id, 'timeoff.lock', `Khoá đơn nghỉ kỳ ${month}`);
+  return c.json({ ok: true });
+});
+r.delete('/timeoff/locks/:month', requireAdmin, async (c) => {
+  await run('DELETE FROM leave_locks WHERE month = ?', c.req.param('month'));
+  await audit(c.get('user').id, 'timeoff.unlock', `Mở khoá đơn nghỉ kỳ ${c.req.param('month')}`);
+  return c.json({ ok: true });
+});
+
+/** Nhắc phê duyệt (người đến lượt duyệt) / nhắc xác nhận (nhân sự) cho các đơn nghỉ đang chờ. */
+r.post('/timeoff/remind', async (c) => {
+  const user = c.get('user');
+  await requireHr(c);
+  const kind = (await jsonBody(c)).kind === 'confirm' ? 'confirm' : 'approve';
+  const recs = await leaveRequests({ statuses: kind === 'approve' ? ['pending'] : ['approved'] });
+  if (kind === 'approve') {
+    const ids = recs.map((x) => x.id);
+    const rows = ids.length ? await all(`SELECT a.user_id, a.request_id FROM request_approvers a JOIN requests q ON q.id = a.request_id
+      WHERE a.request_id IN (SELECT value FROM json_each(?)) AND a.status = 'pending'
+      AND (q.flow = 'any' OR a.step = (SELECT MIN(step) FROM request_approvers x WHERE x.request_id = q.id AND x.status = 'pending'))`, JSON.stringify(ids)) : [];
+    const per = new Map();
+    for (const x of rows) per.set(x.user_id, [...(per.get(x.user_id) || []), x.request_id]);
+    for (const [uid, list] of per) {
+      await notify(uid, { actorId: user.id, app: 'timeoff', type: 'approval', title: `Nhắc duyệt: ${list.length} đơn nghỉ đang chờ bạn duyệt`, link: list.length === 1 ? `/request/${list[0]}` : '/timeoff/all?role=my_turn' });
+    }
+    return c.json({ people: per.size, requests: rows.length ? new Set(rows.map((x) => x.request_id)).size : 0 });
+  }
+  const wait = recs.filter((x) => leaveStage(x) === 'to_confirm');
+  const hrIds = [...new Set([...(await hrmSettings()).managers, ...(await all("SELECT id FROM users WHERE role = 'admin' AND active = 1")).map((x) => x.id)])];
+  if (wait.length) await notify(hrIds, { actorId: user.id, app: 'timeoff', type: 'approval', title: `Nhắc xác nhận: ${wait.length} đơn nghỉ đã duyệt chờ nhân sự xác nhận`, link: '/timeoff/all?role=confirm' });
+  return c.json({ people: wait.length ? hrIds.length : 0, requests: wait.length });
+});
+
 r.get('/timeoff/settings', async (c) => c.json(await timeoffSettings()));
 r.put('/timeoff/settings', requireAdmin, async (c) => {
   const b = await jsonBody(c);
@@ -1421,7 +1586,8 @@ r.put('/timeoff/settings', requireAdmin, async (c) => {
   if (eg && !(await get('SELECT 1 FROM request_groups WHERE id = ?', eg))) throw badRequest('Nhóm đề xuất không tồn tại');
   const cycle = toInt(b.cycle_start_day) || 1;
   const next = { group_id: gid, early_group_id: eg || null, annual_days: days >= 0 && days <= 365 ? days : 12, count_saturday: !!b.count_saturday,
-    cycle_start_day: Math.min(28, Math.max(1, cycle)), auto_deduct: b.auto_deduct !== false };
+    cycle_start_day: Math.min(28, Math.max(1, cycle)), auto_deduct: b.auto_deduct !== false, confirm_after_end: !!b.confirm_after_end,
+    cancel_roles: Object.fromEntries(Object.keys(CANCEL_ROLES).map((k) => [k, !!b.cancel_roles?.[k]])) };
   await setSetting('timeoff_settings', JSON.stringify(next));
   // quỹ Phép năm theo số ngày mặc định
   await run("UPDATE leave_funds SET annual_days = ? WHERE code = 'PN'", next.annual_days);

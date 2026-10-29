@@ -47,6 +47,8 @@ export default function RequestForm() {
   const { users, user } = useApp();
   const { bump } = useRequestApp();
   const [groupId, setGroupId] = useState(params.get('group_id') ? Number(params.get('group_id')) : null);
+  // Timeoff › Tạo hộ đề xuất: đơn nghỉ tạo cho nhân sự khác
+  const behalf = Number(params.get('on_behalf_of')) || null;
   const [group, setGroup] = useState(null);
   const [form, setForm] = useState({ title: '', content: '', data: {}, approvers: [], followers: [] });
   const [existing, setExisting] = useState(null);
@@ -54,7 +56,8 @@ export default function RequestForm() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   // Tên đề xuất: "Tên nhân viên - …" — tiền tố là tên người tạo, người dùng chỉ nhập phần sau
-  const prefix = `${existing?.creator_name || user.name} - `;
+  const behalfUser = behalf ? users.find((u) => u.id === behalf) : null;
+  const prefix = `${existing?.creator_name || behalfUser?.name || user.name} - `;
   const stripPrefix = (t, p) => { let x = String(t || ''); while (p && x.toLowerCase().startsWith(p.toLowerCase())) x = x.slice(p.length); return x.trim(); };
 
   useEffect(() => {
@@ -107,7 +110,7 @@ export default function RequestForm() {
         approvers: extra, followers: form.followers };
       let q;
       if (id) q = await api.put(`/requests/${id}`, toFormData({ ...body, approvers: [...fixed, ...extra], submit: draft ? '' : 1 }, files));
-      else q = await api.post('/requests', toFormData({ ...body, draft: draft ? 1 : '' }, files));
+      else q = await api.post('/requests', toFormData({ ...body, draft: draft ? 1 : '', on_behalf_of: behalf || undefined }, files));
       toast(draft ? 'Đã lưu nháp đề xuất' : 'Đã gửi đề xuất');
       bump();
       navigate(`/request/${q.id}`);
@@ -126,6 +129,7 @@ export default function RequestForm() {
         <button className="btn btn-primary" disabled={busy} onClick={() => submit(false)}>{existing?.status === 'returned' ? 'Gửi lại' : 'Gửi đề xuất'}</button>
       </div>
       {err && <div className="alert alert-error">{err}</div>}
+      {behalfUser && !id && <div className="alert alert-info">Tạo hộ đề xuất cho <b>{behalfUser.name}</b> — luồng duyệt và quỹ nghỉ tính theo người này.</div>}
       {existing?.status === 'returned' && (
         <div className="alert">Đề xuất bị trả lại: {existing.approvers.find((a) => a.status === 'returned')?.comment}</div>
       )}

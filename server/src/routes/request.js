@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { all, get, run, batch, logActivity, notify, markSeen, findMentions } from '../db.js';
-import { requireAdmin, hashPassword } from '../auth.js';
+import { requireAdmin, hashPassword, isSubordinate } from '../auth.js';
 import {
   badRequest, notFound, forbidden, toInt, idList, paginate, jsonBody, formBody, storeFiles, removeFile, sendFile,
 } from '../util.js';
@@ -8,7 +8,7 @@ import { fireRequestEvent } from './webhooks.js';
 import { parseAutomation, runRequestAutomation, viewAutomation, isHrManager, AUTOMATION_TYPES } from '../automation.js';
 import { publicFileLink } from '../files.js';
 import { searchClause, fold } from '../search.js';
-import { policyOf, prepareLeave, activeShifts, timeoffSettings } from '../leave.js';
+import { policyOf, prepareLeave, activeShifts, timeoffSettings, leaveOfRequest, assertUnlocked, vnToday } from '../leave.js';
 import { readComment, saveCommentFiles, withCommentFiles, commentFileOr404, commentSnippet, purgeCommentFiles, editComment, deleteComment, notifyReply } from '../comments.js';
 
 const r = new Hono();
@@ -48,7 +48,9 @@ async function viewable(c) {
   const v = visibility(c.get('user'));
   if (!(await get(`SELECT 1 FROM requests q WHERE q.id = ? AND ${v.sql}`, id, ...v.params))
     // quản lý nhân sự xem được đề xuất đã chạy tự động hoá tạo nhân sự (để kiểm tra / chạy lại)
-    && !(q.automation_result && (await isHrManager(c.get('user'))))) throw forbidden('Bạn không có quyền xem đề xuất này');
+    && !(q.automation_result && (await isHrManager(c.get('user'))))
+    // đơn nghỉ (Timeoff): nhân sự và cấp quản lý của người tạo xem được
+    && !(leaveOfRequest(q) && ((await isHrManager(c.get('user'))) || (await isSubordinate(c.get('user').id, q.creator_id))))) throw forbidden('Bạn không có quyền xem đề xuất này');
   return q;
 }
 
@@ -215,7 +217,16 @@ async function fullRequest(id, user) {
   if (q.data?.leave) q.leave_shifts = await all('SELECT id, name, start_time, end_time, value FROM work_shifts');
   q.following = q.followers.some((f) => f.id === user.id);
   q.can_edit = (q.creator_id === user.id || isAdmin(user)) && ['draft', 'returned'].includes(q.status);
-  q.can_cancel = q.creator_id === user.id && q.status === 'pending';
+  q.can_cancel = q.status === 'pending' && (q.data?.leave ? await canCancelLeave(user, q) : q.creator_id === user.id);
+  if (q.data?.leave) {
+    const policy = await policyOf(q.group_id);
+    const conf = await get('SELECT lc.confirmed_at, lc.note, u.name AS by_name FROM leave_confirmations lc LEFT JOIN users u ON u.id = lc.user_id WHERE lc.request_id = ?', q.id);
+    const st = await timeoffSettings();
+    const ended = vnToday() > q.data.leave.to;
+    q.leave_state = { confirm_required: !!policy?.confirm, confirmed_at: conf?.confirmed_at || null, confirmed_by_name: conf?.by_name || null, confirm_note: conf?.note || null,
+      proxy_by: q.data.leave.proxy_by || null, wait_until_end: st.confirm_after_end && !ended,
+      can_confirm: !!policy?.confirm && q.status === 'approved' && !conf && (await isHrManager(user)) && (!st.confirm_after_end || ended) };
+  }
   return q;
 }
 
@@ -373,6 +384,16 @@ async function saveFiles(id, files, userId) {
 
 const truthy = (v) => ['1', 'true', true, 1].includes(v);
 
+/** Ma trận quyền huỷ đơn nghỉ chưa duyệt xong (Timeoff › Cài đặt). */
+async function canCancelLeave(user, q) {
+  const roles = (await timeoffSettings()).cancel_roles;
+  if (roles.creator && q.creator_id === user.id) return true;
+  if (roles.admin && isAdmin(user)) return true;
+  if (roles.confirmer && (await isHrManager(user))) return true;
+  if (roles.approver && (await get('SELECT 1 FROM request_approvers WHERE request_id = ? AND user_id = ?', q.id, user.id))) return true;
+  return !!(roles.manager && (await directManagerOf(q.creator_id)) === user.id);
+}
+
 /** Nhóm nghỉ (LDL Timeoff): giữ ngày × ca người tạo chọn (items) và tính data.leave (số ngày, quỹ bị trừ, cảnh báo luật). */
 async function withLeave(group, raw, clean, { userId, requestId = null, strict }) {
   const policy = group ? await policyOf(group.id) : null;
@@ -401,27 +422,39 @@ r.post('/requests', async (c) => {
   if (!group.active) throw badRequest('Nhóm đề xuất đang tạm đóng');
   if (!(await canUseGroup(user, group))) throw forbidden('Nhóm đề xuất này chỉ dành cho phòng ban / thành viên được chỉ định');
   const draft = truthy(b.draft);
-  const title = requestTitle(user.name, b.title, group.name);
+  // Tạo hộ đơn nghỉ: nhân sự (HR) cho mọi người; quản lý cho cấp dưới khi nhóm cho phép
+  let creator = user;
+  const behalf = toInt(b.on_behalf_of);
+  if (behalf && behalf !== user.id) {
+    const policy = await policyOf(group.id);
+    if (!policy) throw badRequest('Chỉ tạo hộ được đơn nghỉ (nhóm Timeoff)');
+    const hr = await isHrManager(user);
+    if (!hr && !(policy.allow_proxy && (await isSubordinate(user.id, behalf)))) throw forbidden('Bạn chỉ tạo hộ được cho nhân sự mình quản lý (nhóm cho phép tạo hộ)');
+    creator = await get('SELECT id, name, active FROM users WHERE id = ?', behalf);
+    if (!creator?.active) throw badRequest('Nhân sự không tồn tại hoặc đã khoá');
+  }
+  const title = requestTitle(creator.name, b.title, group.name);
   const raw = parseJson(b.data || '{}', {});
-  const data = await withLeave(group, raw, validateData(parseJson(group.fields, []), raw, !draft), { userId: user.id, strict: !draft });
-  const plan = await approverPlan(group, idList(b.approvers).filter((x) => x !== user.id || isAdmin(user)), user.id);
+  const data = await withLeave(group, raw, validateData(parseJson(group.fields, []), raw, !draft), { userId: creator.id, strict: !draft });
+  if (creator.id !== user.id && data.leave) data.leave.proxy_by = { id: user.id, name: user.name };
+  const plan = await approverPlan(group, idList(b.approvers).filter((x) => x !== creator.id || isAdmin(user)), creator.id);
   if (!draft && !plan.length) throw badRequest('Đề xuất cần ít nhất một người duyệt');
   const { lastId: id } = await run(`INSERT INTO requests(group_id, title, content, data, flow, creator_id, status) VALUES (?,?,?,?,?,?, 'draft')`,
-    group.id, title, b.content || null, JSON.stringify(data), requestFlow(group), user.id);
+    group.id, title, b.content || null, JSON.stringify(data), requestFlow(group), creator.id);
   const groupFollowers = (await all('SELECT user_id FROM request_group_followers WHERE group_id = ?', group.id)).map((x) => x.user_id);
   // "Yêu cầu thông báo tới người quản lý trực tiếp": quản lý của người tạo theo dõi đề xuất
-  const manager = group.notify_manager ? await directManagerOf(user.id) : null;
-  const followers = [...new Set([...groupFollowers, ...idList(b.followers),
+  const manager = group.notify_manager ? await directManagerOf(creator.id) : null;
+  const followers = [...new Set([...groupFollowers, ...idList(b.followers), ...(creator.id !== user.id ? [user.id] : []),
     ...(manager && !plan.some((a) => a.user_id === manager) ? [manager] : [])])];
   await batch([
     ...planRows(id, plan),
     ...followers.map((f) => ['INSERT OR IGNORE INTO request_followers(request_id, user_id) VALUES (?,?)', [id, f]]),
   ]);
   await saveFiles(id, files, user.id);
-  await logActivity('request', id, user.id, 'created', draft ? 'Lưu nháp đề xuất' : 'Tạo đề xuất');
+  await logActivity('request', id, user.id, 'created', creator.id !== user.id ? `Tạo hộ đề xuất cho ${creator.name}` : draft ? 'Lưu nháp đề xuất' : 'Tạo đề xuất');
   if (!draft) {
     await startFlow(id, user);
-    await notify(followers, { actorId: user.id, app: APP, type: 'follow', title: `${user.name} tạo đề xuất "${title}"`, link: `/request/${id}` });
+    await notify([...followers, ...(creator.id !== user.id ? [creator.id] : [])], { actorId: user.id, app: APP, type: 'follow', title: creator.id !== user.id ? `${user.name} tạo hộ đơn nghỉ "${title}" cho bạn` : `${user.name} tạo đề xuất "${title}"`, link: `/request/${id}` });
     await fireRequestEvent(c, 'request.submitted', id);
   }
   return c.json(await fullRequest(id, user), 201);
@@ -476,6 +509,8 @@ r.post('/requests/:id/decide', async (c) => {
   const comment = String(b.comment || '').trim() || null;
   if (action !== 'approve' && !comment) throw badRequest('Vui lòng nhập lý do');
   const turn = await get(`SELECT 1 FROM requests q WHERE q.id = ? AND q.status = 'pending' AND ${MY_TURN}`, q.id, user.id);
+  const leaveData = leaveOfRequest(q);
+  if (leaveData) await assertUnlocked(leaveData.items);
   if (!turn) throw forbidden('Chưa đến lượt bạn duyệt đề xuất này');
   const stepBefore = (await get("SELECT MIN(step) AS s FROM request_approvers WHERE request_id = ? AND status = 'pending'", q.id)).s;
   const status = { approve: 'approved', reject: 'rejected', return: 'returned' }[action];
@@ -546,7 +581,12 @@ r.post('/requests/:id/submit', async (c) => {
 r.post('/requests/:id/cancel', async (c) => {
   const user = c.get('user');
   const q = await viewable(c);
-  if (q.creator_id !== user.id || q.status !== 'pending') throw forbidden('Chỉ người tạo được huỷ đề xuất đang chờ duyệt');
+  if (q.status !== 'pending') throw forbidden('Chỉ huỷ được đề xuất đang chờ duyệt');
+  const leave = leaveOfRequest(q);
+  if (leave) {
+    await assertUnlocked(leave.items);
+    if (!(await canCancelLeave(user, q))) throw forbidden('Bạn không có quyền huỷ đơn nghỉ này (Timeoff › Cài đặt › Quyền huỷ)');
+  } else if (q.creator_id !== user.id) throw forbidden('Chỉ người tạo được huỷ đề xuất đang chờ duyệt');
   await run("UPDATE requests SET status = 'cancelled', completed_at = datetime('now'), updated_at = datetime('now') WHERE id = ?", q.id);
   await run("UPDATE request_approvers SET status = 'skipped' WHERE request_id = ? AND status = 'pending'", q.id);
   await logActivity('request', q.id, user.id, 'cancelled', 'Huỷ đề xuất');
