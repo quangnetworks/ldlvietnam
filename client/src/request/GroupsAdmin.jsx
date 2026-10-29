@@ -81,7 +81,7 @@ export function GroupsAdmin({ bulk = false }) {
         <div className="grow">
           <h1>{bulk ? 'Tác vụ hàng loạt' : 'Quản lý nhóm đề xuất'}</h1>
           <div className="rq-tabs">
-            {[['', 'TẤT CẢ'], ['active', 'ĐANG KHẢ DỤNG'], ['paused', 'ĐANG TẠM ĐÓNG']].map(([k, l]) => (
+            {[['', 'Tất cả'], ['active', 'Đang khả dụng'], ['paused', 'Đang tạm đóng']].map(([k, l]) => (
               <button key={k} className={cx(status === k && 'active')} onClick={() => setStatus(k)}>{l}</button>
             ))}
           </div>
@@ -115,7 +115,7 @@ export function GroupsAdmin({ bulk = false }) {
           </button>
           {!closed[category] && (
             <table className="rq-table">
-              <thead><tr><th style={{ width: 36 }} /><th>TÊN NHÓM ĐỀ XUẤT</th><th>QUY TRÌNH</th><th>SLA(H)</th><th>TRẠNG THÁI</th><th /></tr></thead>
+              <thead><tr><th style={{ width: 36 }} /><th>Tên nhóm đề xuất</th><th>Quy trình</th><th>SLA (giờ)</th><th>Trạng thái</th><th /></tr></thead>
               <tbody>
                 {items.map((g) => (
                   <tr key={g.id}>
@@ -303,7 +303,7 @@ export function GroupEditor() {
   return (
     <div className="rq-page">
       <div className="rq-head">
-        <div className="grow"><small className="muted">QUẢN LÝ NHÓM ĐỀ XUẤT</small><h1>{id === 'new' ? 'Tạo nhóm đề xuất' : g.name}</h1></div>
+        <div className="grow"><small className="muted">Quản lý nhóm đề xuất</small><h1>{id === 'new' ? 'Tạo nhóm đề xuất' : g.name}</h1></div>
         <button className="btn" onClick={() => navigate('/request/settings')}>Hủy</button>
         <button className="btn btn-primary" onClick={save}>Lưu nhóm đề xuất</button>
       </div>

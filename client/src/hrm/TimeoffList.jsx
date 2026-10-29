@@ -106,17 +106,17 @@ function FilterPanel({ f, set, counts, isHr, groups, all }) {
   return (
     <aside className={cx('to-filters', open && 'open')}>
       <button type="button" className="btn btn-sm to-filters-toggle" onClick={() => setOpen(!open)}>Bộ lọc{active ? ` (${active})` : ''} <ChevronDown size={14} /></button>
-      <h4>VAI TRÒ</h4>
+      <h4>Vai trò</h4>
       {ROLES.filter((r) => r[2] !== 'hr' || isHr).map(([v, label]) => <Opt key={v} k="role" v={v} label={label} />)}
-      <h4>TRẠNG THÁI</h4>
+      <h4>Trạng thái</h4>
       {STATUSES.map(([v, label]) => <Opt key={v} k="status" v={v} label={label} n={v ? counts?.[v] : null} />)}
-      <h4>NHÓM</h4>
+      <h4>Nhóm</h4>
       <select className="input input-sm" value={f.group_id || ''} onChange={(e) => set({ group_id: e.target.value, page: 1 })}>
         <option value="">Tất cả nhóm</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
       </select>
-      {all && (<><h4>TẠO BỞI</h4>
+      {all && (<><h4>Tạo bởi</h4>
         <UserPicker users={users} value={f.user_id ? Number(f.user_id) : null} onChange={(v) => set({ user_id: v || '', page: 1 })} placeholder="Tất cả nhân sự" /></>)}
-      <h4>NGÀY NGHỈ</h4>
+      <h4>Ngày nghỉ</h4>
       <div className="to-range">
         <input className="input input-sm" type="date" aria-label="Từ ngày" value={f.from || ''} onChange={(e) => set({ from: e.target.value, page: 1 })} />
         <input className="input input-sm" type="date" aria-label="Đến ngày" value={f.to || ''} onChange={(e) => set({ to: e.target.value, page: 1 })} />
@@ -232,11 +232,11 @@ function LeaveListPage({ all }) {
 
       {!all && summary && (
         <div className="to-stats">
-          <div className="to-stat"><b className="text-green">{fmtNum(summary.available)}</b><span>SỐ NGÀY PHÉP</span><small>Có thể tiếp tục đề xuất</small></div>
-          <div className="to-stat"><b>{summary.cycle.approved}</b><span>SỐ ĐỀ XUẤT ĐÃ DUYỆT</span><small>Trong chu kỳ tháng này</small></div>
+          <div className="to-stat"><b className="text-green">{fmtNum(summary.available)}</b><span>Số ngày phép</span><small>Có thể tiếp tục đề xuất</small></div>
+          <div className="to-stat"><b>{summary.cycle.approved}</b><span>Đề xuất đã duyệt</span><small>Trong chu kỳ tháng này</small></div>
           {summary.funds.map((x) => (
             <div key={x.code} className="to-stat" title={`Cấp ${fmtNum(x.total)} · đã dùng ${fmtNum(x.used)} · chờ duyệt ${fmtNum(x.pending)}`}>
-              <b className={x.remaining < 0 ? 'text-red' : ''}>{fmtNum(x.remaining)}</b><span>{x.name.toUpperCase()}</span><small>đã dùng {fmtNum(x.used)} / {fmtNum(x.total)}</small>
+              <b className={x.remaining < 0 ? 'text-red' : ''}>{fmtNum(x.remaining)}</b><span>{x.name}</span><small>đã dùng {fmtNum(x.used)} / {fmtNum(x.total)}</small>
             </div>
           ))}
         </div>
@@ -245,8 +245,8 @@ function LeaveListPage({ all }) {
       <div className="to-layout">
         <div className="card to-main">
           <div className="to-tabs">
-            <button type="button" className={cx('tab', f.view !== 'schedule' && 'active')} onClick={() => set({ view: 'list' })}><List size={14} /> DANH SÁCH</button>
-            <button type="button" className={cx('tab', f.view === 'schedule' && 'active')} onClick={() => set({ view: 'schedule' })}><CalendarDays size={14} /> LỊCH BIỂU</button>
+            <button type="button" className={cx('tab', f.view !== 'schedule' && 'active')} onClick={() => set({ view: 'list' })}><List size={14} /> Danh sách</button>
+            <button type="button" className={cx('tab', f.view === 'schedule' && 'active')} onClick={() => set({ view: 'schedule' })}><CalendarDays size={14} /> Lịch biểu</button>
           </div>
           {error ? <div className="alert alert-error">{error.message}</div> : loading && !data ? <Spinner /> : f.view === 'schedule' ? <ScheduleView items={data.items} /> : (
             <>
@@ -410,10 +410,10 @@ export function TimeoffReports() {
           {tab === 'overview' && (
             <>
               <div className="to-stats">
-                <div className="to-stat"><b>{data.total.requests}</b><span>ĐỀ XUẤT</span><small>đã duyệt {data.total.approved} · chờ {data.total.pending} · từ chối/huỷ {data.total.rejected}</small></div>
-                <div className="to-stat"><b className="text-blue">{fmtNum(data.total.days)}</b><span>NGÀY NGHỈ ĐÃ DUYỆT</span><small>{data.total.people} nhân sự</small></div>
-                <div className="to-stat"><b className="text-green">{fmtNum(data.total.paid)}</b><span>CÓ LƯƠNG</span><small>tính vào ngày công</small></div>
-                <div className="to-stat"><b className="text-red">{fmtNum(data.total.unpaid)}</b><span>KHÔNG LƯƠNG</span><small>trừ khi tính lương</small></div>
+                <div className="to-stat"><b>{data.total.requests}</b><span>Đề xuất</span><small>đã duyệt {data.total.approved} · chờ {data.total.pending} · từ chối/huỷ {data.total.rejected}</small></div>
+                <div className="to-stat"><b className="text-blue">{fmtNum(data.total.days)}</b><span>Ngày nghỉ đã duyệt</span><small>{data.total.people} nhân sự</small></div>
+                <div className="to-stat"><b className="text-green">{fmtNum(data.total.paid)}</b><span>Có lương</span><small>tính vào ngày công</small></div>
+                <div className="to-stat"><b className="text-red">{fmtNum(data.total.unpaid)}</b><span>Không lương</span><small>trừ khi tính lương</small></div>
               </div>
               <h4 className="mt">Ngày nghỉ theo ngày</h4>
               {!days.length ? <Empty title="Không có ngày nghỉ đã duyệt" /> : (

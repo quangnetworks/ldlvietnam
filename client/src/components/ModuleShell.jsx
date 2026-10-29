@@ -73,7 +73,7 @@ export default function ModuleShell({ app }) {
   const [hrMeta] = useFetch(() => (app === 'hrm' || app === 'timeoff' ? api.get('/hrm/meta') : Promise.resolve(null)), [app]);
   const [assetMeta] = useFetch(() => (app === 'asset' ? api.get('/asset/meta') : Promise.resolve(null)), [app]);
   const shell = (
-    <div className={cx('office', collapsed && 'side-collapsed')}>
+    <div className={cx('office', app === 'timeoff' && 'ui-modern', collapsed && 'side-collapsed')}>
       <header className="topbar">
         <button className="icon-btn on-dark mobile-only" onClick={() => setOpen(!open)} aria-label="Menu"><Menu size={20} /></button>
         <Link to="/" className="brand"><img className="brand-logo" src="/logo-rect.png" alt="LDL" /><span className="brand-name">{company}</span></Link>

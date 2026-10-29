@@ -10,8 +10,8 @@ import { useRequestApp } from './RequestLayout.jsx';
 import { STATUS } from './fields.jsx';
 
 const TABS = [
-  ['', 'TẤT CẢ'], ['my_turn', 'ĐẾN LƯỢT DUYỆT'], ['overdue', 'QUÁ HẠN'], ['pending', 'CHỜ XỬ LÝ'], ['approved', 'ĐÃ CHẤP THUẬN'],
-  ['rejected', 'ĐÃ TỪ CHỐI'], ['returned', 'ĐÃ TRẢ LẠI'], ['starred', 'ĐÃ ĐÁNH DẤU'], ['draft', 'ĐÃ LƯU NHÁP'],
+  ['', 'Tất cả'], ['my_turn', 'Đến lượt duyệt'], ['overdue', 'Quá hạn'], ['pending', 'Chờ xử lý'], ['approved', 'Đã chấp thuận'],
+  ['rejected', 'Đã từ chối'], ['returned', 'Đã trả lại'], ['starred', 'Đã đánh dấu'], ['draft', 'Bản nháp'],
 ];
 const BOX_TITLE = { to_me: 'Gửi đến tôi', mine: 'Tôi gửi đi', following: 'Đang theo dõi' };
 

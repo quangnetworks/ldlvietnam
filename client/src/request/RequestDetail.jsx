@@ -188,7 +188,7 @@ export default function RequestDetail() {
 
         <div className="detail-grid mt">
           <div className="card rq-dmain">
-            <Block title="THÔNG TIN ĐỀ XUẤT">
+            <Block title="Thông tin đề xuất">
               <dl className="rq-info">
                 <dt>Mã đề xuất</dt><dd>#{q.id}</dd>
                 <dt>Người tạo</dt><dd className="row gap-sm"><Avatar name={q.creator_name} color={q.creator_color} size={22} /><span><b>{q.creator_name}</b>{q.creator_username && <span className="muted"> @{q.creator_username}</span>}{q.creator_title && <span className="muted"> ({q.creator_title})</span>}</span></dd>
@@ -203,7 +203,7 @@ export default function RequestDetail() {
               {q.content && <><h4 className="rq-sub">Nội dung đề xuất</h4><div className="pre">{q.content}</div></>}
             </Block>
 
-            <Block title={`TÀI LIỆU ĐÍNH KÈM (${q.attachments.length})`} right={(
+            <Block title={`Tài liệu đính kèm (${q.attachments.length})`} right={(
               <span className="row gap-xs">
                 <label className="btn btn-sm"><Paperclip size={14} /> Tải file lên
                   <input type="file" multiple hidden onChange={(e) => { const fs = [...e.target.files]; e.target.value = ''; act(() => api.post(`/requests/${id}/attachments`, toFormData({}, fs)), 'Đã tải tệp lên'); }} /></label>
@@ -220,7 +220,7 @@ export default function RequestDetail() {
               {!q.attachments.length && <p className="muted small">Chưa có tài liệu</p>}
             </Block>
 
-            <Block title={`CÔNG VIỆC (${q.tasks?.length || 0})`}>
+            <Block title={`Công việc (${q.tasks?.length || 0})`}>
               <ul className="rq-tasks">
                 {(q.tasks || []).map((t) => (
                   <li key={t.id}><ListTodo size={14} /><Link className="link grow" to={`/wework/task/${t.id}`}>{t.title}</Link>
@@ -237,7 +237,7 @@ export default function RequestDetail() {
               </div>
             </Block>
 
-            <Block title={`LIÊN KẾT (${q.links?.length || 0})`} right={<button className="btn btn-sm" onClick={() => setLink('')}><Link2 size={14} /> Thêm liên kết</button>}>
+            <Block title={`Liên kết (${q.links?.length || 0})`} right={<button className="btn btn-sm" onClick={() => setLink('')}><Link2 size={14} /> Thêm liên kết</button>}>
               {link !== null && (
                 <div className="row gap-sm mb">
                   <input className="input input-sm grow" autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="Mã đề xuất (VD #123) hoặc dán đường dẫn" />
@@ -254,25 +254,25 @@ export default function RequestDetail() {
               {!q.links?.length && link === null && <p className="muted small">Chưa có liên kết</p>}
             </Block>
 
-            <Block title={`THẢO LUẬN (${comments?.length || 0})`}>
+            <Block title={`Thảo luận (${comments?.length || 0})`}>
               <CommentList base={`/requests/${id}`} comments={comments} onChanged={reloadComments} />
               {q.comments_locked ? <p className="rq-locked"><Lock size={14} /> Thảo luận này đã bị khoá</p> : <CommentBox base={`/requests/${id}`} onSent={reloadComments} />}
             </Block>
           </div>
 
           <aside className="rq-dside">
-            <Block title={`NGƯỜI XÉT DUYỆT · ${flowLabel(q.group_flow || q.flow).toUpperCase()}`}>
+            <Block title={`Người xét duyệt · ${flowLabel(q.group_flow || q.flow).toLowerCase()}`}>
               <StatusSteps approvers={q.approvers} flow={q.flow} />
               {q.completed_at && <p className="small muted">Hoàn tất: {fmtDateTime(q.completed_at)}</p>}
             </Block>
-            <Block title={`NGƯỜI THEO DÕI (${q.followers.length})`} right={<button className="icon-btn" aria-label="Thêm người theo dõi" onClick={() => setAddFollowers(true)}><Plus size={15} /></button>}>
+            <Block title={`Người theo dõi (${q.followers.length})`} right={<button className="icon-btn" aria-label="Thêm người theo dõi" onClick={() => setAddFollowers(true)}><Plus size={15} /></button>}>
               <div className="rq-followers">{q.followers.map((f) => <span key={f.id} title={f.name}><Avatar name={f.name} color={f.color} size={28} /></span>)}</div>
               {!q.followers.length && <p className="muted small">Chưa có người theo dõi</p>}
             </Block>
             {q.automation && <AutomationCard q={q} act={act} toast={toast} />}
             <RequestAssetCard q={q} />
             <GroupGuide groupId={q.group_id} guide={q.group_guide} files={q.group_files} title="Biểu mẫu & quy trình" />
-            <Block title="HÀNH ĐỘNG CHÍNH">
+            <Block title="Hành động">
               <ol className="rq-timeline">
                 {main.map((a) => (
                   <li key={a.id} className={a.action}><span className="rq-tl-date">{fmtDate(a.created_at).slice(0, 5)}<small>{fmtDateTime(a.created_at).slice(-5)}</small></span>
@@ -280,7 +280,7 @@ export default function RequestDetail() {
                 ))}
               </ol>
             </Block>
-            <Block title="LỊCH SỬ HOẠT ĐỘNG" defaultOpen={false}>
+            <Block title="Lịch sử hoạt động" defaultOpen={false}>
               <ul className="timeline">
                 {activity?.map((a) => <li key={a.id}><b>{a.user_name}</b> — {a.detail}<small className="muted block">{fmtDateTime(a.created_at)}</small></li>)}
               </ul>

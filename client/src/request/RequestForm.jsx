@@ -23,7 +23,7 @@ function GroupChooser({ onPick }) {
         <div className="rq-searchbox"><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm nhóm đề xuất" /><Search size={15} /></div>
       </div>
       <div className="rq-choose-cat">
-        <h4>KHÔNG THUỘC NHÓM</h4>
+        <h4>Không thuộc nhóm</h4>
         <div className="rq-choose-grid">
           <button className="rq-choose" onClick={() => onPick('direct')}><b>Đề xuất trực tiếp</b><small className="muted">Gửi thẳng tới người duyệt bạn chọn (lần lượt), không theo nhóm đề xuất</small></button>
         </div>

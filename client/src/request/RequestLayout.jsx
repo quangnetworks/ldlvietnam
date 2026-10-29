@@ -80,7 +80,7 @@ function MainSidebar({ groups, toggleStar, collapsed, onExpand }) {
         {boxLink('following', 'Đang theo dõi', Eye)}
       </div>
       {starred.length > 0 && (
-        <div className="rq-cat"><div className="rq-cat-title">QUAN TRỌNG</div>{starred.map(groupLink)}</div>
+        <div className="rq-cat"><div className="rq-cat-title">Quan trọng</div>{starred.map(groupLink)}</div>
       )}
       {groupByCategory(filtered).map(({ category, items }) => (
         <div key={category} className="rq-cat">
@@ -134,7 +134,7 @@ export default function RequestLayout() {
     [groups, counts, version]);
   return (
     <RequestCtx.Provider value={ctx}>
-      <div className={cx('rq', collapsed && 'side-collapsed')}>
+      <div className={cx('rq ui-modern', collapsed && 'side-collapsed')}>
         <Rail onMenu={() => setSide(!side)} />
         {side && <div className="side-backdrop" onClick={() => setSide(false)} />}
         <aside className={cx('rq-side side-area', side && 'open')}>
