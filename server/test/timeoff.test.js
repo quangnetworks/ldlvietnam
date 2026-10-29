@@ -215,3 +215,16 @@ test('timeoff T3: actual hours (night shift), paid / unpaid days on the timeshee
   const list = (await pl.get(`/requests/${a.data.id}/comments`)).data;
   assert.deepEqual(list.find((x) => x.id === cm.id).reactions.map((r) => r.emoji), ['love']);
 });
+
+test('timeoff: groups counted as work time (business trip) show as worked on the timesheet, not leave', async () => {
+  const admin = await login('admin');
+  const pl = await login('phuonglinh');
+  const gid = (await admin.post('/request-groups', { name: 'Phiếu công tác (thử)', category: 'Nghỉ phép & công tác', flow: 'sequential', custom_approvers: true, fields: [] })).data.id;
+  assert.equal((await admin.put(`/timeoff/policies/${gid}`, { type_id: 3, funds: [], work_time: true })).data.work_time, true);
+  const a = (await pl.send('/requests', { group_id: gid, data: JSON.stringify({ items: [{ date: '2027-09-06' }] }), approvers: admin.user.id })).data;
+  await admin.post(`/requests/${a.id}/decide`, { action: 'approve' });
+  const m = (await pl.get('/checkin/month?month=2027-09')).data;
+  assert.equal(m.days.find((d) => d.date === '2027-09-06').status, 'work_out');
+  assert.equal(m.summary.worked, 1);
+  assert.equal(m.summary.leave, 0);
+});

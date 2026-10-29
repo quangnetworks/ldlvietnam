@@ -10,7 +10,7 @@ import { cx } from '../utils.js';
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const DAY_STATUS = {
   ok: ['Đúng giờ', 'ci-ok'], late: ['Đi muộn', 'ci-late'], absent: ['Vắng', 'ci-absent'], leave: ['Nghỉ phép', 'ci-leave'],
-  off: ['Nghỉ', 'ci-off'], upcoming: ['', 'ci-upcoming'],
+  off: ['Nghỉ', 'ci-off'], upcoming: ['', 'ci-upcoming'], work_out: ['Công tác / ngoài VP', 'ci-ok'],
 };
 
 export function vnMonth() {

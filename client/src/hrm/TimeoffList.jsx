@@ -7,14 +7,7 @@ import { Avatar, Spinner, Empty, Dropdown, Modal, Field, UserPicker, Pagination 
 import { cx } from '../utils.js';
 import { fmtDay, fmtNum } from './LeavePicker.jsx';
 import { LedgerModal } from './Timeoff.jsx';
-import { useTimeoffMeta, GroupMark, groupColor, STAGE } from './timeoffMeta.jsx';
-
-/** Giờ của ca: "8:00-12:00 · 13:00-17:00"; không chọn ca = "Cả ngày". */
-function shiftText(item, shifts) {
-  if (item?.custom) return `${item.custom.from.replace(/^0/, '')}-${item.custom.to.replace(/^0/, '')}`;
-  if (!item?.shifts?.length) return 'Cả ngày';
-  return item.shifts.map((id) => shifts.find((s) => s.id === id)).filter(Boolean).map((s) => `${s.start_time.replace(/^0/, '')}-${s.end_time.replace(/^0/, '')}`).join(' · ');
-}
+import { useTimeoffMeta, GroupMark, groupColor, STAGE, dayTimes, leaveTimeText } from './timeoffMeta.jsx';
 
 /** Nút "Tạo đề xuất ▾": nhóm theo loại phép, kèm Tạo hộ / Xuất Excel cho quản lý. */
 function CreateMenu({ groups, onProxy, exportUrl, admin }) {
@@ -137,7 +130,6 @@ function FilterPanel({ f, set, counts, isHr, groups, all }) {
 
 /** Một dòng đơn nghỉ: tiêu đề + nhóm · người tạo · ngày và ca (huy hiệu số ngày) · trạng thái. */
 function LeaveRow({ x, shifts }) {
-  const first = x.items[0];
   const [label, cls] = STAGE[x.stage] || [x.status, ''];
   return (
     <Link to={`/request/${x.id}`} className={cx('to-row', cls)}>
@@ -148,7 +140,7 @@ function LeaveRow({ x, shifts }) {
       <div className="to-row-user"><Avatar name={x.name} color={x.color} size={28} /><span><b>{x.name}</b><small className="muted block">{x.user_title || x.department_name || ''}</small></span></div>
       <div className="to-row-when">
         <span>{x.from === x.to ? fmtDay(x.from) : `${fmtDay(x.from).slice(0, -5)} → ${fmtDay(x.to)}`}</span>
-        <small className="muted">{x.items.length === 1 ? shiftText(first, shifts) : `${x.items.length} ngày có ca`}</small>
+        <small className="muted to-times">{leaveTimeText(x.items, shifts)}</small>
         {x.days > 1 && <span className="to-days" title={`${fmtNum(x.days)} ngày`}>{fmtNum(x.days)}</span>}
       </div>
       <div className="to-row-status">
@@ -340,9 +332,9 @@ export function TimeoffOverview() {
                   const hits = u.list.flatMap((x) => x.items.filter((it) => it.date === d).map((it) => ({ x, it })));
                   return (
                     <td key={d} className={cx(d === today && 'today')}>
-                      {hits.map(({ x, it }) => (
-                        <Link key={x.id} to={`/request/${x.id}`} className={cx('to-cell', STAGE[x.stage]?.[1])} title={`${x.group_name} · ${STAGE[x.stage]?.[0]}`}>{shiftText(it, meta.shifts || [])}</Link>
-                      ))}
+                      {hits.flatMap(({ x, it }) => dayTimes(it, meta.shifts || []).map((t) => (
+                        <Link key={`${x.id}${t}`} to={`/request/${x.id}`} className={cx('to-cell', STAGE[x.stage]?.[1])} title={`${x.group_name} · ${STAGE[x.stage]?.[0]}`}>{t}</Link>
+                      )))}
                     </td>
                   );
                 })}

@@ -226,7 +226,7 @@ async function fullRequest(id, user) {
   const userIds = q.fields.filter((f) => f.type === 'user').map((f) => toInt(q.data[f.key])).filter(Boolean);
   q.users = userIds.length ? await all('SELECT id, name FROM users WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(userIds)) : [];
   // đơn nghỉ (LDL Timeoff): ca làm để hiển thị ngày × ca
-  if (q.data?.leave) q.leave_shifts = await all('SELECT id, name, start_time, end_time, value FROM work_shifts');
+  if (q.data?.leave) q.leave_shifts = await all('SELECT id, name, start_time, end_time, value, active FROM work_shifts ORDER BY sort, start_time, id');
   q.following = q.followers.some((f) => f.id === user.id);
   const v = visibility(user);
   q.links = await all(`SELECT q.id, q.title, q.status, q.created_at, u.name AS creator_name FROM request_links l JOIN requests q ON q.id = l.linked_id

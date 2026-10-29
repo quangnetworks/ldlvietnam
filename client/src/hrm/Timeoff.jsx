@@ -157,6 +157,7 @@ const ruleText = (g) => [
   g.max_per_cycle && `≤ ${g.max_per_cycle} đơn/chu kỳ`,
   (g.min_advance_days != null || g.max_days || g.max_per_cycle) && (g.rule_mode === 'block' ? 'bắt buộc' : 'cảnh báo'),
   g.confirm && 'cần HR xác nhận',
+  g.work_time && 'tính là có công',
 ].filter(Boolean).join(' · ');
 
 /** Bảng sửa nhanh một danh sách (loại phép / quỹ / ca làm). */
@@ -195,7 +196,7 @@ function PolicyModal({ cfg, group, candidates, onClose, onDone }) {
   const [f, setF] = useState(() => ({
     group_id: group?.id || '', name: '', type_id: group?.type_id || cfg.types[0]?.id, color: group?.color || '', code: group?.code || '',
     paid: group ? group.paid : true, funds: group?.funds || ['PN'], limit_balance: !!group?.limit_balance, rule_mode: group?.rule_mode || 'warn',
-    min_advance_days: group?.min_advance_days ?? '', max_days: group?.max_days ?? '', max_per_cycle: group?.max_per_cycle ?? '', confirm: !!group?.confirm, allow_proxy: group ? group.allow_proxy : true,
+    min_advance_days: group?.min_advance_days ?? '', max_days: group?.max_days ?? '', max_per_cycle: group?.max_per_cycle ?? '', confirm: !!group?.confirm, allow_proxy: group ? group.allow_proxy : true, work_time: !!group?.work_time,
   }));
   const [mode, setMode] = useState(isNew ? 'create' : 'edit');
   const set = (k, v) => setF({ ...f, [k]: v });
@@ -237,6 +238,7 @@ function PolicyModal({ cfg, group, candidates, onClose, onDone }) {
         <label className="check"><input type="checkbox" checked={f.limit_balance} onChange={(e) => set('limit_balance', e.target.checked)} /> Không cho nghỉ quá số dư quỹ</label>
         <label className="check"><input type="checkbox" checked={f.confirm} onChange={(e) => set('confirm', e.target.checked)} /> Cần nhân sự xác nhận sau khi duyệt</label>
         <label className="check"><input type="checkbox" checked={f.allow_proxy} onChange={(e) => set('allow_proxy', e.target.checked)} /> Quản lý được tạo hộ</label>
+        <label className="check"><input type="checkbox" checked={f.work_time} onChange={(e) => set('work_time', e.target.checked)} /> Tính là thời gian làm việc (công tác, làm ngoài văn phòng, đào tạo)</label>
       </div>
       <h4 className="mt">Luật nhóm</h4>
       <div className="form-grid three">

@@ -47,7 +47,7 @@ async function ensureLegacyPolicy(st) {
 export function normalizePolicy(p) {
   if (!p) return null;
   return { ...p, paid: !!p.paid, funds: parseJson(p.funds || '[]', []).filter((x) => typeof x === 'string'), limit_balance: !!p.limit_balance,
-    rule_mode: RULE_MODES.includes(p.rule_mode) ? p.rule_mode : 'warn', confirm: !!p.confirm, allow_proxy: !!p.allow_proxy };
+    rule_mode: RULE_MODES.includes(p.rule_mode) ? p.rule_mode : 'warn', confirm: !!p.confirm, allow_proxy: !!p.allow_proxy, work_time: !!p.work_time };
 }
 
 export async function policyOf(groupId) {
@@ -179,7 +179,7 @@ export async function leaveRequests({ userId = null, statuses = ['approved', 'pe
   const params = [JSON.stringify(ids), JSON.stringify(statuses)];
   if (userId) { where.push('q.creator_id = ?'); params.push(userId); }
   const rows = await all(`SELECT q.id, q.group_id, q.title, q.status, q.data, q.creator_id, q.created_at, q.deadline_at, u.name, u.color, u.title AS user_title,
-      d.name AS department_name, g.name AS group_name, p.type_id, p.color AS group_color, p.confirm AS confirm_required, t.name AS type_name, t.color AS type_color,
+      d.name AS department_name, g.name AS group_name, p.type_id, p.color AS group_color, p.confirm AS confirm_required, p.work_time, t.name AS type_name, t.color AS type_color,
       lc.confirmed_at, cu.name AS confirmed_by_name
     FROM requests q JOIN users u ON u.id = q.creator_id LEFT JOIN departments d ON d.id = u.department_id
     LEFT JOIN request_groups g ON g.id = q.group_id LEFT JOIN leave_policies p ON p.group_id = q.group_id LEFT JOIN leave_types t ON t.id = p.type_id
@@ -202,7 +202,7 @@ export async function leaveRequests({ userId = null, statuses = ['approved', 'pe
       kind: data.kind || q.type_name || q.group_name || 'Nghỉ phép', reason: data.reason || '', from: lv.from, to: lv.to, days: lv.days, items: lv.items,
       session: single ? single.session : (lv.items[lv.items.length - 1].session === 'full' ? 'full' : lv.items[lv.items.length - 1].session),
       paid: lv.paid !== false, alloc: lv.alloc || {}, year: lv.year, warnings: lv.warnings || [], created_at: q.created_at, deadline_at: q.deadline_at || null, proxy_by: lv.proxy_by || null,
-      confirm_required: !!q.confirm_required, confirmed_at: q.confirmed_at || null, confirmed_by_name: q.confirmed_by_name || null });
+      work_time: !!q.work_time, confirm_required: !!q.confirm_required, confirmed_at: q.confirmed_at || null, confirmed_by_name: q.confirmed_by_name || null });
   }
   return out;
 }

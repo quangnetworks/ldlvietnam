@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CalendarPlus, CalendarRange, CheckCircle2, Info, Trash2, TriangleAlert } from 'lucide-react';
 import { cx } from '../utils.js';
+import { dayTimes } from './timeoffMeta.jsx';
 
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const addDays = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -131,7 +132,7 @@ export function LeaveSummary({ leave, shifts = [], state, onConfirm }) {
       <ul className="lv-days">
         {leave.items.map((i) => (
           <li key={i.date}><span>{fmtDay(i.date)}</span>
-            <small className="muted">{i.custom ? `Giờ thực tế ${i.custom.from}–${i.custom.to}${i.custom.to <= i.custom.from ? ' (qua đêm)' : ''}` : i.shifts?.length ? i.shifts.map((id) => (byId[id] ? `${byId[id].name} ${byId[id].start_time}–${byId[id].end_time}` : `Ca #${id}`)).join(' · ') : 'Cả ngày'}</small>
+            <small className="muted">{i.custom ? 'Giờ thực tế · ' : i.shifts?.length ? `${i.shifts.map((id) => byId[id]?.name).filter(Boolean).join(', ')} · ` : 'Cả ngày · '}{dayTimes(i, shifts.filter((s) => s.active !== 0)).join(' · ')}</small>
             {i.value < 1 && <span className="badge">{fmtNum(i.value)}</span>}</li>
         ))}
       </ul>

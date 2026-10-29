@@ -1178,7 +1178,7 @@ function leaveOn(leaves, date) {
   if (!hits.length) return null;
   const value = Math.min(1, hits.reduce((n, h) => n + h.value, 0));
   const session = value >= 1 ? 'full' : hits.every((h) => h.session === 'am') ? 'am' : hits.every((h) => h.session === 'pm') ? 'pm' : 'full';
-  return { kind: hits[0].l.kind, id: hits[0].l.id, session, value, paid: hits.every((h) => h.l.paid) };
+  return { kind: hits[0].l.kind, id: hits[0].l.id, session, value, paid: hits.every((h) => h.l.paid), work: hits.every((h) => h.l.work_time) };
 }
 
 const yearOf = (c) => toInt(c.req.query('year')) || Number(vnDate().slice(0, 4));
@@ -1398,7 +1398,7 @@ r.put('/timeoff/policies/:gid', requireAdmin, async (c) => {
     type_id: typeId, code: cleanName(b.code, 12) || null, color: HEX.test(b.color || '') ? b.color : null, paid: b.paid === false ? 0 : 1, funds: JSON.stringify(funds),
     limit_balance: b.limit_balance ? 1 : 0, rule_mode: RULE_MODES.includes(b.rule_mode) ? b.rule_mode : 'warn',
     min_advance_days: optNum(b.min_advance_days, -365, 365), max_days: optNum(b.max_days, 0.5, 30, false), max_per_cycle: optNum(b.max_per_cycle, 1, 100),
-    confirm: b.confirm ? 1 : 0, allow_proxy: b.allow_proxy === false ? 0 : 1,
+    confirm: b.confirm ? 1 : 0, allow_proxy: b.allow_proxy === false ? 0 : 1, work_time: b.work_time ? 1 : 0,
   };
   const cols = Object.keys(v);
   await run(`INSERT INTO leave_policies(group_id, ${cols.join(', ')}) VALUES (?, ${cols.map(() => '?').join(', ')})
@@ -1776,7 +1776,8 @@ async function monthData(uid, month, st) {
     const half = leave && leave.session !== 'full' ? leave.session : null;
     let status = 'off';
     const lvValue = leave ? (leave.value < 1 ? leave.value : half ? 0.5 : 1) : 0;
-    if (rec?.check_in_at) { status = rec.late_minutes > 0 ? 'late' : 'ok'; worked++; hours += rec.hours || 0; if (rec.late_minutes > 0) late++; if (leave && lvValue < 1 && workday) { leaveCount += lvValue; if (leave.paid) leavePaid += lvValue; else leaveUnpaid += lvValue; } }
+    if (!rec?.check_in_at && leave?.work && workday) { status = 'work_out'; worked++; days.push({ date, dow, workday, status, record: rec, leave: { kind: leave.kind, id: leave.id, session: half || 'full', paid: true, work: true }, permits: [] }); continue; }
+    if (rec?.check_in_at) { status = rec.late_minutes > 0 ? 'late' : 'ok'; worked++; hours += rec.hours || 0; if (rec.late_minutes > 0) late++; if (leave && !leave.work && lvValue < 1 && workday) { leaveCount += lvValue; if (leave.paid) leavePaid += lvValue; else leaveUnpaid += lvValue; } }
     else if (leave && workday) { status = 'leave'; leaveCount += lvValue; if (leave.paid) leavePaid += lvValue; else leaveUnpaid += lvValue; }
     else if (workday && date < today) { status = 'absent'; absent++; }
     else if (workday) status = 'upcoming';

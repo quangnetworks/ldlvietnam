@@ -55,3 +55,29 @@ export function TimeoffGroupNav() {
   );
 }
 
+
+// ---------------------------------------------------------------- giờ nghỉ như Base Timeoff
+const hm = (t) => String(t || '').replace(/^0(\d)/, '$1');
+const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const nextDay = (iso) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+
+/**
+ * Các khung giờ nghỉ của một ngày: ["8:00-12:00", "13:00-17:00"]; không chọn ca = mọi ca chuẩn;
+ * giờ thực tế qua đêm: "18:00 (29/10) - 06:00 (30/10)".
+ */
+export function dayTimes(item, shifts = []) {
+  if (!item) return [];
+  if (item.custom) {
+    const { from, to } = item.custom;
+    return [to <= from ? `${hm(from)} (${ddmm(item.date)}) - ${hm(to)} (${ddmm(nextDay(item.date))})` : `${hm(from)}-${hm(to)}`];
+  }
+  const list = item.shifts?.length ? item.shifts.map((id) => shifts.find((s) => s.id === id)).filter(Boolean) : shifts;
+  return list.length ? list.map((s) => `${hm(s.start_time)}-${hm(s.end_time)}`) : ['Cả ngày'];
+}
+
+/** Dòng giờ của cả đơn: các ngày cùng khung giờ → một dòng; khác nhau → khung của ngày đầu + "…". */
+export function leaveTimeText(items = [], shifts = []) {
+  const texts = items.map((i) => dayTimes(i, shifts).join(' · '));
+  if (!texts.length) return '';
+  return texts.every((t) => t === texts[0]) ? texts[0] : `${texts[0]} …`;
+}
