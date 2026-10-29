@@ -1022,7 +1022,7 @@ r.get('/request-groups/:id', async (c) => {
   g.followers = await all(`SELECT f.user_id, u.name, u.color FROM request_group_followers f JOIN users u ON u.id = f.user_id WHERE f.group_id = ?`, g.id);
   g.files = await groupFiles(g.id);
   g.leave = await policyOf(g.id);
-  if (g.leave) { g.shifts = await activeShifts(); g.leave.count_saturday = !!(await timeoffSettings()).count_saturday; }
+  if (g.leave) { g.shifts = await activeShifts(); const st = await timeoffSettings(); g.leave.count_saturday = st.count_saturday; g.leave.saturday = st.saturday; }
   const auto = parseAutomation(g.automation);
   g.automation = auto ? { type: auto.type, map: auto.map, onboarding: auto.onboarding, has_password: !!auto.password_hash } : null;
   return c.json(g);

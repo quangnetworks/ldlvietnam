@@ -228,3 +228,23 @@ test('timeoff: groups counted as work time (business trip) show as worked on the
   assert.equal(m.summary.worked, 1);
   assert.equal(m.summary.leave, 0);
 });
+
+test('timeoff: Saturday morning only — a Saturday counts 0.5 day (morning shift), the afternoon shift is not offered', async () => {
+  const admin = await login('admin');
+  const pl = await login('phuonglinh');
+  const st = (await admin.get('/timeoff/settings')).data;
+  assert.equal((await admin.put('/timeoff/settings', { ...st, saturday: 'am' })).data.saturday, 'am');
+  const gid = (await admin.post('/request-groups', { name: 'Nghỉ thứ 7 (thử)', category: 'Nghỉ phép & công tác', flow: 'sequential', custom_approvers: true, fields: [] })).data.id;
+  await admin.put(`/timeoff/policies/${gid}`, { type_id: 5, funds: [] });
+  const g = (await pl.get(`/request-groups/${gid}`)).data;
+  assert.equal(g.leave.saturday, 'am');
+  const [am, pm] = g.shifts;
+  const send = (items) => pl.send('/requests', { group_id: gid, data: JSON.stringify({ items }), approvers: admin.user.id });
+  // Thứ 6 cả ngày + Thứ 7 (chỉ sáng) = 1,5 ngày
+  const a = (await send([{ date: '2027-10-01' }, { date: '2027-10-02' }])).data;
+  assert.equal(a.data.leave.days, 1.5);
+  assert.deepEqual(a.data.leave.items.map((i) => [i.date, i.value, i.shifts]), [['2027-10-01', 1, []], ['2027-10-02', 0.5, [am.id]]]);
+  // chỉ chọn ca chiều Thứ 7 → không có ca → báo chọn ngày
+  assert.match((await send([{ date: '2027-10-09', shifts: [pm.id] }])).data.error, /chọn ngày nghỉ/);
+  await admin.put('/timeoff/settings', { ...st, saturday: 'off' });
+});

@@ -8,7 +8,7 @@ import { searchClause } from '../search.js';
 import { audit, DEFAULT_GRANT_SQL } from '../platform.js';
 import { assignStmt, fillVacancyStmts, industryOf, refreshSalesRoleStmt, salesSettings, vacateStmts, vacateUser } from './territory.js';
 import { clientIp, ipMatches, validIpRule } from '../security.js';
-import { timeoffSettings, leaveRequests, leaveContext, balancesOf, cycleOf, leaveFunds, leaveGroupIds, normalizePolicy, policyOf, RULE_MODES, leaveOfRequest, CANCEL_ROLES } from '../leave.js';
+import { timeoffSettings, leaveRequests, leaveContext, balancesOf, cycleOf, leaveFunds, leaveGroupIds, normalizePolicy, policyOf, RULE_MODES, leaveOfRequest, CANCEL_ROLES, SATURDAY_MODES } from '../leave.js';
 
 const fold = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
 
@@ -1216,7 +1216,7 @@ r.get('/timeoff/summary', async (c) => {
     year, funds, quota: pn.total, used: pn.used, pending: pn.pending, remaining: pn.remaining,
     available: Math.max(0, Math.round((funds.reduce((n, f) => n + f.remaining - f.pending, 0)) * 100) / 100),
     cycle: { ...cyc, approved: records.filter((x) => x.status === 'approved' && x.from >= cyc.start && x.from <= cyc.end).length },
-    records, groups: await leaveGroupsFor(user), group_id: st.group_id, count_saturday: st.count_saturday,
+    records, groups: await leaveGroupsFor(user), group_id: st.group_id, count_saturday: st.count_saturday, saturday: st.saturday,
   });
 });
 
@@ -1622,7 +1622,8 @@ r.put('/timeoff/settings', requireAdmin, async (c) => {
   const eg = toInt(b.early_group_id);
   if (eg && !(await get('SELECT 1 FROM request_groups WHERE id = ?', eg))) throw badRequest('Nhóm đề xuất không tồn tại');
   const cycle = toInt(b.cycle_start_day) || 1;
-  const next = { group_id: gid, early_group_id: eg || null, annual_days: days >= 0 && days <= 365 ? days : 12, count_saturday: !!b.count_saturday,
+  const next = { group_id: gid, early_group_id: eg || null, annual_days: days >= 0 && days <= 365 ? days : 12,
+    saturday: SATURDAY_MODES.includes(b.saturday) ? b.saturday : b.count_saturday ? 'full' : 'off',
     cycle_start_day: Math.min(28, Math.max(1, cycle)), auto_deduct: b.auto_deduct !== false, confirm_after_end: !!b.confirm_after_end,
     cancel_roles: Object.fromEntries(Object.keys(CANCEL_ROLES).map((k) => [k, !!b.cancel_roles?.[k]])) };
   await setSetting('timeoff_settings', JSON.stringify(next));

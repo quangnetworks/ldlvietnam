@@ -156,7 +156,7 @@ export default function RequestForm() {
             {group.leave && <LeaveRules policy={group.leave} />}
             {shiftPicker && (
               <Field label="Ngày nghỉ và ca" required hint="Tick ca nghỉ trong ngày; không tick = nghỉ cả ngày. Chủ nhật, ngày lễ không tính.">
-                <LeavePicker shifts={group.shifts} countSaturday={group.leave.count_saturday} value={form.data.items} onChange={(v) => setData('items', v)} />
+                <LeavePicker shifts={group.shifts} saturday={group.leave.saturday || (group.leave.count_saturday ? 'full' : 'off')} value={form.data.items} onChange={(v) => setData('items', v)} />
               </Field>
             )}
             {group.fields.map((f) => (

@@ -306,7 +306,11 @@ export function TimeoffSettings() {
             </select>
           </Field>
           <label className="check"><input type="checkbox" checked={st.auto_deduct} onChange={(e) => setSt({ ...st, auto_deduct: e.target.checked })} /> Tự động trừ phép theo thứ tự quỹ của nhóm (tắt = chỉ trừ quỹ đầu tiên)</label>
-          <label className="check"><input type="checkbox" checked={st.count_saturday} onChange={(e) => setSt({ ...st, count_saturday: e.target.checked })} /> Thứ 7 là ngày có ca (tính vào ngày nghỉ)</label>
+          <Field label="Thứ 7" hint="Ngày có ca thì nghỉ phải trừ phép; Chủ nhật luôn nghỉ">
+            <select className="input" value={st.saturday || 'off'} onChange={(e) => setSt({ ...st, saturday: e.target.value })}>
+              <option value="off">Không làm việc</option><option value="am">Chỉ làm buổi sáng (nghỉ tối đa 0,5 ngày)</option><option value="full">Làm cả ngày</option>
+            </select>
+          </Field>
           <label className="check"><input type="checkbox" checked={st.confirm_after_end} onChange={(e) => setSt({ ...st, confirm_after_end: e.target.checked })} /> Chỉ cho xác nhận sau khi qua ngày nghỉ cuối cùng của đơn</label>
         </div>
         <h4 className="mt">Cấu hình phân quyền</h4>

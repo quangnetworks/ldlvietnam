@@ -21,6 +21,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
 
 export const RULE_MODES = ['warn', 'block'];
+export const SATURDAY_MODES = ['off', 'am', 'full'];
 /** Ai được huỷ đơn nghỉ chưa duyệt xong (ma trận quyền "Huỷ đề xuất chưa được duyệt hoàn toàn"). */
 export const CANCEL_ROLES = { admin: 'Quản trị viên', confirmer: 'Người xác nhận (nhân sự)', approver: 'Người duyệt', manager: 'Quản lý trực tiếp', creator: 'Người tạo' };
 const CANCEL_DEFAULT = { admin: true, confirmer: true, approver: false, manager: false, creator: true };
@@ -28,6 +29,9 @@ const CANCEL_DEFAULT = { admin: true, confirmer: true, approver: false, manager:
 export async function timeoffSettings() {
   const st = { group_id: null, annual_days: 12, count_saturday: false, cycle_start_day: 1, auto_deduct: true, confirm_after_end: false, ...parseJson((await getSetting('timeoff_settings')) || '{}', {}) };
   st.cancel_roles = { ...CANCEL_DEFAULT, ...(st.cancel_roles || {}) };
+  // Thứ 7: 'off' = nghỉ, 'am' = chỉ làm ca sáng, 'full' = cả ngày (cài đặt cũ count_saturday → full)
+  st.saturday = SATURDAY_MODES.includes(st.saturday) ? st.saturday : st.count_saturday ? 'full' : 'off';
+  st.count_saturday = st.saturday !== 'off';
   st.confirm_after_end = !!st.confirm_after_end;
   if (!st.group_id) st.group_id = (await get("SELECT id FROM request_groups WHERE name = 'Đề xuất nghỉ phép'"))?.id ?? null;
   if (!st.early_group_id) st.early_group_id = (await get("SELECT id FROM request_groups WHERE name = 'Đề xuất đi muộn / về sớm'"))?.id ?? null;
@@ -74,7 +78,13 @@ async function holidays() {
 /** Ngày có ca: bỏ Chủ nhật, ngày lễ và Thứ 7 (trừ khi cài đặt tính Thứ 7). */
 export function isLeaveDay(date, st, hol) {
   const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
-  return dow !== 0 && (dow !== 6 || st.count_saturday) && !hol.has(date);
+  return dow !== 0 && (dow !== 6 || st.saturday !== 'off') && !hol.has(date);
+}
+
+/** Ca có trong ngày: Thứ 7 chỉ làm sáng → chỉ các ca bắt đầu trước 12:00. */
+export function shiftsOfDay(date, st, shifts) {
+  const sat = new Date(`${date}T00:00:00Z`).getUTCDay() === 6;
+  return sat && st.saturday === 'am' ? shifts.filter((s) => s.start_time < '12:00') : shifts;
 }
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -105,13 +115,17 @@ export function expandLeave(data, ctx) {
   const byId = new Map(shifts.map((s) => [s.id, s]));
   const totalValue = shifts.reduce((n, s) => n + (s.value || 0), 0) || 1;
   const out = new Map();
+  // không chọn ca = mọi ca có trong ngày (Thứ 7 chỉ làm sáng → chỉ ca sáng, 0,5 ngày); chọn ca không có trong ngày → bỏ qua ngày đó
   const push = (date, ids) => {
     if (!isLeaveDay(date, st, hol)) return;
+    const avail = shiftsOfDay(date, st, shifts);
     const prev = out.get(date)?.shifts || [];
-    const set = [...new Set([...prev, ...ids])].filter((id) => byId.has(id));
-    const chosen = set.length && set.length < shifts.length ? set.map((id) => byId.get(id)) : [];
-    const value = chosen.length ? Math.min(1, chosen.reduce((n, s) => n + (s.value || 0), 0) / Math.max(1, totalValue)) : 1;
-    out.set(date, { date, shifts: chosen.map((s) => s.id), value: round2(value), session: sessionOf(chosen) });
+    const set = [...new Set([...prev, ...ids])].filter((id) => avail.some((s) => s.id === id));
+    if (ids.length && !set.length && !prev.length) return;
+    const list = set.length ? set.map((id) => byId.get(id)) : avail;
+    const full = list.length === shifts.length;
+    const value = full ? 1 : Math.min(1, list.reduce((n, s) => n + (s.value || 0), 0) / Math.max(1, totalValue));
+    out.set(date, { date, shifts: full ? [] : list.map((s) => s.id), value: round2(value), session: sessionOf(full ? [] : list) });
   };
   // "Ca làm thực tế": tự nhập giờ (VD ca đêm 18:00 → 06:00 hôm sau); số công = số giờ ÷ giờ công chuẩn của một ngày (các ca tiêu chuẩn)
   const dayHours = shifts.reduce((n, s) => n + spanHours(s.start_time, s.end_time), 0) || 8;
@@ -133,8 +147,8 @@ export function expandLeave(data, ctx) {
     const half = /sáng|sang|\bam\b|morning/.test(s) ? 'am' : /chiều|chieu|\bpm\b|afternoon/.test(s) ? 'pm' : null;
     for (let d = from, i = 0; d <= to && i < 400; d = addDays(d, 1), i++) {
       if (!isLeaveDay(d, st, hol)) continue;
-      if (d === to && half) out.set(d, { date: d, shifts: shifts.filter((x) => (half === 'am' ? x.start_time < '12:00' : x.start_time >= '12:00')).map((x) => x.id), value: 0.5, session: half });
-      else out.set(d, { date: d, shifts: [], value: 1, session: 'full' });
+      if (d === to && half) push(d, shifts.filter((x) => (half === 'am' ? x.start_time < '12:00' : x.start_time >= '12:00')).map((x) => x.id));
+      else push(d, []);
     }
   }
   return [...out.values()].sort((a, b) => (a.date < b.date ? -1 : 1));

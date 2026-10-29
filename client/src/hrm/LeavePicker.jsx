@@ -14,8 +14,10 @@ const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 export const spanHours = (a, b) => { const d = toMin(b) - toMin(a); return (d > 0 ? d : d + 1440) / 60; };
 
 /** Ngày có ca theo cài đặt hiển thị trên client (ngày lễ do server bỏ qua khi gửi). */
-const hasShift = (iso, countSaturday) => dow(iso) !== 0 && (dow(iso) !== 6 || countSaturday);
-const nextShiftDay = (iso, countSaturday) => { let d = addDays(iso, 1); for (let i = 0; i < 7 && !hasShift(d, countSaturday); i++) d = addDays(d, 1); return d; };
+const hasShift = (iso, saturday) => dow(iso) !== 0 && (dow(iso) !== 6 || saturday !== 'off');
+const nextShiftDay = (iso, saturday) => { let d = addDays(iso, 1); for (let i = 0; i < 7 && !hasShift(d, saturday); i++) d = addDays(d, 1); return d; };
+/** Ca có trong ngày: Thứ 7 chỉ làm sáng → chỉ ca sáng. */
+const shiftsOn = (iso, saturday, shifts) => (dow(iso) === 6 && saturday === 'am' ? shifts.filter((s) => s.start_time < '12:00') : shifts);
 
 /** Luật của nhóm nghỉ hiển thị trên form (như banner luật của Base Timeoff). */
 export function LeaveRules({ policy }) {
@@ -37,7 +39,7 @@ export function LeaveRules({ policy }) {
  * "+ Thêm ngày nối tiếp" thêm ngày có ca kế tiếp; "+ Thêm khoảng ngày" thêm mọi ngày có ca trong khoảng.
  * value = [{ date, shifts: [id] }]
  */
-export function LeavePicker({ shifts = [], value = [], onChange, countSaturday = false }) {
+export function LeavePicker({ shifts = [], value = [], onChange, saturday = 'off' }) {
   const [range, setRange] = useState(null);
   const items = Array.isArray(value) ? value : [];
   const set = (next) => onChange([...next].sort((a, b) => (a.date < b.date ? -1 : 1)));
@@ -47,9 +49,11 @@ export function LeavePicker({ shifts = [], value = [], onChange, countSaturday =
   const dayHours = shifts.reduce((n, s) => n + spanHours(s.start_time, s.end_time), 0) || 8;
   const valueOf = (x) => {
     if (x.custom) return x.custom.from && x.custom.to && x.custom.from !== x.custom.to ? Math.min(1, spanHours(x.custom.from, x.custom.to) / dayHours) : 0;
-    if (!hasShift(x.date, countSaturday)) return 0;
-    const chosen = shifts.filter((s) => x.shifts?.includes(s.id));
-    if (!chosen.length || chosen.length === shifts.length) return 1;
+    if (!hasShift(x.date, saturday)) return 0;
+    const avail = shiftsOn(x.date, saturday, shifts);
+    const picked = avail.filter((s) => x.shifts?.includes(s.id));
+    const chosen = picked.length ? picked : avail;
+    if (chosen.length === shifts.length) return 1;
     const total = shifts.reduce((n, s) => n + s.value, 0) || 1;
     return Math.min(1, chosen.reduce((n, s) => n + s.value, 0) / total);
   };
@@ -57,7 +61,7 @@ export function LeavePicker({ shifts = [], value = [], onChange, countSaturday =
   const addRange = () => {
     if (!range?.from || !range?.to || range.to < range.from) return;
     const add = [];
-    for (let d = range.from, i = 0; d <= range.to && i < 62; d = addDays(d, 1), i++) if (hasShift(d, countSaturday) && !items.some((x) => x.date === d)) add.push({ date: d, shifts: [] });
+    for (let d = range.from, i = 0; d <= range.to && i < 62; d = addDays(d, 1), i++) if (hasShift(d, saturday) && !items.some((x) => x.date === d)) add.push({ date: d, shifts: [] });
     set([...items, ...add]);
     setRange(null);
   };
@@ -65,7 +69,7 @@ export function LeavePicker({ shifts = [], value = [], onChange, countSaturday =
     <div className="lv-picker">
       {items.length === 0 && <p className="muted small">Chưa chọn ngày nghỉ. Thêm ngày bắt đầu hoặc một khoảng ngày.</p>}
       {items.map((x, i) => {
-        const off = !x.custom && !hasShift(x.date, countSaturday);
+        const off = !x.custom && !hasShift(x.date, saturday);
         return (
           <div key={x.date} className={cx('lv-row', off && 'off')}>
             <input type="date" className="input input-sm" value={x.date} onChange={(e) => e.target.value && !items.some((y, j) => j !== i && y.date === e.target.value) && update(i, { date: e.target.value })} />
@@ -82,14 +86,14 @@ export function LeavePicker({ shifts = [], value = [], onChange, countSaturday =
               </span>
             ) : off ? <span className="muted small">Ngày không có ca — không tính</span> : (
               <div className="lv-shifts">
-                {shifts.map((s) => (
+                {shiftsOn(x.date, saturday, shifts).map((s) => (
                   <label key={s.id} className={cx('lv-shift', x.shifts?.includes(s.id) && 'on')}>
                     <input type="checkbox" checked={!!x.shifts?.includes(s.id)}
                       onChange={(e) => update(i, { shifts: e.target.checked ? [...(x.shifts || []), s.id] : (x.shifts || []).filter((id) => id !== s.id) })} />
                     {s.name} <small>{s.start_time}–{s.end_time}</small>
                   </label>
                 ))}
-                <small className="muted">{!x.shifts?.length || x.shifts.length === shifts.length ? 'Cả ngày' : `${fmtNum(valueOf(x))} ngày`}</small>
+                <small className="muted">{valueOf(x) >= 1 ? 'Cả ngày' : `${fmtNum(valueOf(x))} ngày`}</small>
               </div>
             )}
             <button type="button" className="icon-btn" aria-label="Bỏ ngày này" onClick={() => set(items.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
@@ -98,7 +102,7 @@ export function LeavePicker({ shifts = [], value = [], onChange, countSaturday =
       })}
       <div className="lv-actions">
         {!items.length && <input type="date" className="input input-sm" aria-label="Ngày bắt đầu" onChange={(e) => addDate(e.target.value)} />}
-        {items.length > 0 && <button type="button" className="btn btn-sm" onClick={() => addDate(nextShiftDay(last, countSaturday))}><CalendarPlus size={14} /> Thêm ngày nối tiếp</button>}
+        {items.length > 0 && <button type="button" className="btn btn-sm" onClick={() => addDate(nextShiftDay(last, saturday))}><CalendarPlus size={14} /> Thêm ngày nối tiếp</button>}
         {range ? (
           <span className="lv-range">
             <input type="date" className="input input-sm" aria-label="Từ ngày" value={range.from || ''} onChange={(e) => setRange({ ...range, from: e.target.value })} />
@@ -107,7 +111,7 @@ export function LeavePicker({ shifts = [], value = [], onChange, countSaturday =
             <button type="button" className="btn btn-sm btn-primary" onClick={addRange} disabled={!range.from || !range.to || range.to < range.from}>Thêm</button>
             <button type="button" className="btn btn-sm" onClick={() => setRange(null)}>Huỷ</button>
           </span>
-        ) : <button type="button" className="btn btn-sm" onClick={() => setRange({ from: last ? nextShiftDay(last, countSaturday) : vnToday(), to: '' })}><CalendarRange size={14} /> Thêm khoảng ngày</button>}
+        ) : <button type="button" className="btn btn-sm" onClick={() => setRange({ from: last ? nextShiftDay(last, saturday) : vnToday(), to: '' })}><CalendarRange size={14} /> Thêm khoảng ngày</button>}
         <span className="grow" />
         <b className="lv-total">Tổng: {fmtNum(total)} ngày</b>
       </div>
