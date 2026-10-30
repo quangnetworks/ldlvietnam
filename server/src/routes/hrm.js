@@ -106,6 +106,10 @@ async function canSeeUser(viewer, userId) {
   if (viewer.id === userId || (await isHrManager(viewer))) return true;
   return isSubordinate(viewer.id, userId);
 }
+/** Toàn bộ đơn nghỉ và lịch nghỉ công ty: chỉ quản trị HRM (admin, quản lý nhân sự) hoặc chủ doanh nghiệp. */
+async function seesAllLeave(user) {
+  return !!user.is_owner || isHrManager(user);
+}
 
 // ================================================================ HRM
 const HR_FIELDS = ['employee_code', 'gender', 'id_number', 'id_issue_date', 'id_issue_place', 'hire_date', 'probation_end', 'contract_type',
@@ -1221,6 +1225,7 @@ r.get('/timeoff/summary', async (c) => {
 });
 
 r.get('/timeoff/calendar', async (c) => {
+  if (!(await seesAllLeave(c.get('user')))) throw forbidden('Chỉ quản trị nhân sự hoặc chủ doanh nghiệp mới xem được lịch nghỉ công ty');
   const month = /^\d{4}-\d{2}$/.test(c.req.query('month') || '') ? c.req.query('month') : vnDate().slice(0, 7);
   const recs = await leaveRequests({ from: `${month}-01`, to: `${month}-31` });
   return c.json({ month, items: recs.map(({ reason, alloc, warnings, ...x }) => x) });
@@ -1420,16 +1425,18 @@ const leaveStage = (x) => (x.status !== 'approved' || !x.confirm_required ? x.st
 /** Đơn nghỉ người xem được thấy + bộ lọc (dùng chung cho danh sách và xuất Excel). */
 async function leaveList(user, q) {
   const hr = await isHrManager(user);
+  const wide = await seesAllLeave(user);
   const all_ = await leaveRequests({ statuses: LEAVE_STATUSES });
   const subs = new Set((await all(`SELECT u.id FROM users u WHERE ${underSql('u.id')}`, user.id)).map((x) => x.id));
   const approving = new Set((await all('SELECT request_id FROM request_approvers WHERE user_id = ?', user.id)).map((x) => x.request_id));
   const turn = new Set((await all(`SELECT a.request_id FROM request_approvers a JOIN requests q ON q.id = a.request_id WHERE a.user_id = ? AND a.status = 'pending' AND q.status = 'pending'
     AND (q.flow = 'any' OR a.step = (SELECT MIN(step) FROM request_approvers x WHERE x.request_id = q.id AND x.status = 'pending'))`, user.id)).map((x) => x.request_id));
   const following = new Set((await all('SELECT request_id FROM request_followers WHERE user_id = ?', user.id)).map((x) => x.request_id));
-  const visible = all_.filter((x) => hr || x.user_id === user.id || subs.has(x.user_id) || approving.has(x.id) || following.has(x.id));
+  // nhân viên: đơn của mình + đơn mình duyệt / theo dõi; quản trị HRM, chủ doanh nghiệp: toàn bộ
+  const visible = all_.filter((x) => wide || x.user_id === user.id || approving.has(x.id) || following.has(x.id));
   const role = q.role || 'all';
   const byRole = visible.filter((x) => ({
-    all: true, mine: x.user_id === user.id, to_me: approving.has(x.id), my_turn: turn.has(x.id), managed: subs.has(x.user_id),
+    all: true, mine: x.user_id === user.id, to_me: approving.has(x.id), my_turn: turn.has(x.id), managed: wide && subs.has(x.user_id),
     confirm: hr && leaveStage(x) === 'to_confirm', following: following.has(x.id),
   }[role] ?? true));
   const fq = fold(String(q.q || '').trim());
@@ -1456,7 +1463,7 @@ async function leaveList(user, q) {
 
 /**
  * Báo cáo đề xuất nghỉ (Base Timeoff › Báo cáo / Thống kê): trong khoảng ngày, theo loại phép / nhóm / nhân sự.
- * Phạm vi như danh sách (nhân sự: tất cả; quản lý: cấp dưới + đơn liên quan). Số ngày tính phần nằm trong khoảng.
+ * Phạm vi như danh sách (quản trị HRM, chủ doanh nghiệp: tất cả; nhân viên: đơn của mình + đơn liên quan). Số ngày tính phần nằm trong khoảng.
  */
 r.get('/timeoff/report', async (c) => {
   const user = c.get('user');
@@ -1492,7 +1499,7 @@ r.get('/timeoff/report', async (c) => {
 });
 
 /** Nhóm nghỉ người dùng tạo được (menu trái của Timeoff, nút Tạo đề xuất). */
-r.get('/timeoff/groups', async (c) => c.json({ groups: await leaveGroupsFor(c.get('user')), is_hr: await isHrManager(c.get('user')),
+r.get('/timeoff/groups', async (c) => c.json({ groups: await leaveGroupsFor(c.get('user')), is_hr: await isHrManager(c.get('user')), see_all: await seesAllLeave(c.get('user')),
   shifts: await all('SELECT id, name, start_time, end_time, value FROM work_shifts ORDER BY sort, start_time, id'), types: await all('SELECT * FROM leave_types ORDER BY sort, id') }));
 
 r.get('/timeoff/requests', async (c) => {

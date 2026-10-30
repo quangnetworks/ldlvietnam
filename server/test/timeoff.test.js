@@ -155,8 +155,9 @@ test('timeoff T2: proxy leave, HR confirmation, cancel permissions, month lock, 
   assert.equal((await hr.post(`/timeoff/requests/${p.data.id}/confirm`, {})).status, 400);
   const mine = (await pl.get('/timeoff/requests?role=mine')).data;
   assert.equal(mine.items.find((x) => x.id === p.data.id).stage, 'confirmed');
-  // nhân viên chỉ thấy đơn của mình / liên quan; quản lý thấy cấp dưới
-  assert.ok((await kd.get('/timeoff/requests?role=managed')).data.items.some((x) => x.user_id === pl.user.id));
+  // nhân viên (kể cả quản lý trực tiếp) chỉ thấy đơn của mình / đơn mình duyệt, theo dõi; quản trị HRM thấy tất cả
+  assert.equal((await kd.get('/timeoff/requests?role=managed')).data.items.length, 0);
+  assert.ok((await hr.get('/timeoff/requests')).data.items.some((x) => x.user_id === pl.user.id));
   assert.equal((await pl.get('/timeoff/requests')).data.items.some((x) => x.user_id === kd.user.id), false);
 
   // khoá kỳ 06/2027: không tạo / huỷ / duyệt đơn có ngày trong kỳ

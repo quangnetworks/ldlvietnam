@@ -85,7 +85,7 @@ function LocksModal({ onClose }) {
 }
 
 const ROLES = [
-  ['all', 'Tất cả'], ['to_me', 'Gửi đến tôi'], ['mine', 'Gửi đi bởi tôi'], ['confirm', 'Xác nhận bởi tôi', 'hr'], ['following', 'Đang theo dõi'], ['managed', 'Nhân sự tôi quản lý'],
+  ['all', 'Tất cả'], ['to_me', 'Gửi đến tôi'], ['mine', 'Gửi đi bởi tôi'], ['confirm', 'Xác nhận bởi tôi', 'hr'], ['following', 'Đang theo dõi'], ['managed', 'Nhân sự tôi quản lý', 'wide'],
 ];
 const STATUSES = [
   ['', 'Tất cả'], ['my_turn', 'Đến lượt duyệt'], ['overdue', 'Quá hạn duyệt'], ['pending', 'Đang chờ duyệt'], ['approved', 'Đã phê duyệt'],
@@ -93,7 +93,7 @@ const STATUSES = [
 ];
 
 /** Cột phải: bộ lọc vai trò / trạng thái / nhóm / người tạo / ngày (như Base Timeoff). */
-function FilterPanel({ f, set, counts, isHr, groups, all }) {
+function FilterPanel({ f, set, counts, isHr, wide, groups, all }) {
   const { users } = useApp();
   const [open, setOpen] = useState(false);
   const baseRole = all ? 'all' : 'mine';
@@ -107,7 +107,7 @@ function FilterPanel({ f, set, counts, isHr, groups, all }) {
     <aside className={cx('to-filters', open && 'open')}>
       <button type="button" className="btn btn-sm to-filters-toggle" onClick={() => setOpen(!open)}>Bộ lọc{active ? ` (${active})` : ''} <ChevronDown size={14} /></button>
       <h4>Vai trò</h4>
-      {ROLES.filter((r) => r[2] !== 'hr' || isHr).map(([v, label]) => <Opt key={v} k="role" v={v} label={label} />)}
+      {ROLES.filter((r) => (r[2] !== 'hr' || isHr) && (r[2] !== 'wide' || wide)).map(([v, label]) => <Opt key={v} k="role" v={v} label={label} />)}
       <h4>Trạng thái</h4>
       {STATUSES.map(([v, label]) => <Opt key={v} k="status" v={v} label={label} n={v ? counts?.[v] : null} />)}
       <h4>Nhóm</h4>
@@ -213,7 +213,7 @@ function LeaveListPage({ all }) {
   return (
     <div className="page to-page">
       <div className="page-head">
-        <h1>{all ? 'Tất cả đề xuất' : 'Danh sách đề xuất'}</h1>
+        <h1>{!all ? 'Đề xuất của tôi' : meta.see_all ? 'Tất cả đề xuất' : 'Đề xuất liên quan'}</h1>
         <div className="row gap-sm wrap">
           <div className="ww-search"><Search size={14} /><input value={f.q} onChange={(e) => set({ q: e.target.value, page: 1 })} placeholder="Tìm đề xuất, nhân sự" /></div>
           {canManage && all && (
@@ -259,7 +259,7 @@ function LeaveListPage({ all }) {
             </>
           )}
         </div>
-        <FilterPanel f={f} set={set} counts={data?.counts} isHr={meta.is_hr} groups={meta.groups || []} all={all} />
+        <FilterPanel f={f} set={set} counts={data?.counts} isHr={meta.is_hr} wide={meta.see_all} groups={meta.groups || []} all={all} />
       </div>
       {proxy && <ProxyModal groups={meta.groups || []} onClose={() => setProxy(false)} />}
       {locks && <LocksModal onClose={() => setLocks(false)} />}
@@ -404,7 +404,7 @@ export function TimeoffReports() {
         <select className="input input-sm" value={gid} onChange={(e) => setGid(e.target.value)} aria-label="Nhóm"><option value="">Tất cả nhóm</option>{(meta.groups || []).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
         <select className="input input-sm" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Phạm vi"><option value="all">Tất cả (trong phạm vi được xem)</option><option value="managed">Nhân sự tôi quản lý</option></select>
       </div>
-      <div className="to-tabs card-tabs">{REPORT_TABS.map(([k, l]) => <button key={k} type="button" className={cx('tab', tab === k && 'active')} onClick={() => setTab(k)}>{l.toUpperCase()}</button>)}</div>
+      <div className="to-tabs card-tabs">{REPORT_TABS.map(([k, l]) => <button key={k} type="button" className={cx('tab', tab === k && 'active')} onClick={() => setTab(k)}>{l}</button>)}</div>
       {error ? <div className="alert alert-error">{error.message}</div> : loading && !data ? <Spinner /> : (
         <div className="card">
           {tab === 'overview' && (

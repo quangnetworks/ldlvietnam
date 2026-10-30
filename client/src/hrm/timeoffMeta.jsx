@@ -6,7 +6,7 @@ import { cx } from '../utils.js';
 
 // ---------------------------------------------------------------- dữ liệu dùng chung (nhóm nghỉ, ca)
 const TimeoffCtx = createContext(null);
-const EMPTY = { groups: [], shifts: [], types: [], is_hr: false };
+const EMPTY = { groups: [], shifts: [], types: [], is_hr: false, see_all: false };
 export function useTimeoffMeta() {
   const ctx = useContext(TimeoffCtx);
   const [own] = useFetch(() => (ctx ? Promise.resolve(null) : api.get('/timeoff/groups')), [!!ctx]);
@@ -42,7 +42,7 @@ export function TimeoffGroupNav() {
     <div className="to-groupnav">
       {byType.map((t) => (
         <div key={t.k}>
-          <div className="to-groupnav-head nav-label">{t.k.toUpperCase()}</div>
+          <div className="to-groupnav-head nav-label">{t.k}</div>
           {t.items.map((g) => (
             <NavLink key={g.id} to={`/timeoff/all?group_id=${g.id}`} title={g.name}
               className={() => cx('side-link', String(g.id) === params.get('group_id') && 'active')}>

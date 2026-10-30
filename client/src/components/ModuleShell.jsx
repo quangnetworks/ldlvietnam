@@ -32,11 +32,12 @@ const NAV = {
     { to: '/checkin/settings', label: 'Cài đặt', icon: Settings, admin: true },
   ],
   timeoff: [
-    { to: '/timeoff', end: true, label: 'Trang chủ', icon: Plane },
-    { to: '/timeoff/all', label: 'Tất cả đề xuất', icon: ListChecks },
-    { to: '/timeoff/overview', label: 'Tổng quan', icon: LayoutGrid },
-    { to: '/timeoff/reports', label: 'Báo cáo', icon: BarChart3 },
-    { to: '/timeoff/calendar', label: 'Lịch nghỉ công ty', icon: CalendarDays },
+    { to: '/timeoff', end: true, label: 'Đề xuất của tôi', icon: Plane },
+    { to: '/timeoff/all', label: 'Đề xuất liên quan', wideLabel: 'Tất cả đề xuất', icon: ListChecks },
+    { head: 'Quản trị', wide: true },
+    { to: '/timeoff/overview', label: 'Tổng quan', icon: LayoutGrid, wide: true },
+    { to: '/timeoff/calendar', label: 'Lịch nghỉ công ty', icon: CalendarDays, wide: true },
+    { to: '/timeoff/reports', label: 'Báo cáo', icon: BarChart3, wide: true },
     { to: '/timeoff/balances', label: 'Quỹ ngày nghỉ', icon: Scale, hr: true },
     { to: '/timeoff/settings', label: 'Cài đặt', icon: Settings, admin: true },
   ],
@@ -72,6 +73,8 @@ export default function ModuleShell({ app }) {
   // mục chỉ dành cho quản lý nhân sự (HRM)
   const [hrMeta] = useFetch(() => (app === 'hrm' || app === 'timeoff' ? api.get('/hrm/meta') : Promise.resolve(null)), [app]);
   const [assetMeta] = useFetch(() => (app === 'asset' ? api.get('/asset/meta') : Promise.resolve(null)), [app]);
+  // toàn bộ đơn nghỉ / lịch nghỉ công ty: quản trị HRM hoặc chủ doanh nghiệp
+  const wide = !!(hrMeta?.is_manager || user.is_owner);
   const shell = (
     <div className={cx('office', app === 'timeoff' && 'ui-modern', collapsed && 'side-collapsed')}>
       <header className="topbar">
@@ -87,11 +90,13 @@ export default function ModuleShell({ app }) {
         {open && <div className="side-backdrop" onClick={() => setOpen(false)} />}
         <aside className={cx('office-side side-area', open && 'open')}>
           <div className="mod-title"><AppIcon app={meta} size={30} /><span className="nav-label"><b>{meta.name}</b><small className="muted block">{meta.desc}</small></span></div>
-          {NAV[app].filter((n) => (!n.admin || user.role === 'admin') && (!n.hr || hrMeta?.is_manager) && (!n.mgr || assetMeta?.is_manager)).map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx('side-link', isActive && 'active')}>
-              <n.icon size={15} /> <span className="nav-label">{n.label}</span>
-            </NavLink>
-          ))}
+          {NAV[app].filter((n) => (!n.admin || user.role === 'admin') && (!n.hr || hrMeta?.is_manager) && (!n.wide || wide) && (!n.mgr || assetMeta?.is_manager)).map((n) => (n.head
+            ? <div key={n.head} className="to-groupnav-head nav-label">{n.head}</div>
+            : (
+              <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx('side-link', isActive && 'active')}>
+                <n.icon size={15} /> <span className="nav-label">{(wide && n.wideLabel) || n.label}</span>
+              </NavLink>
+            )))}
           {app === 'timeoff' && <TimeoffGroupNav />}
           <SideToggle collapsed={collapsed} onToggle={toggleCollapsed} />
         </aside>

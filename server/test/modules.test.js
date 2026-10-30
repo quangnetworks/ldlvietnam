@@ -262,7 +262,9 @@ test('Timeoff: leave request via Request is counted after approval', async () =>
   const s1 = (await demo.get('/timeoff/summary')).data;
   assert.equal(s1.used, s0.used + 2);
   assert.equal(s1.remaining, s1.quota - s1.used);
-  const cal = await demo.get(`/timeoff/calendar?month=${year}-12`);
+  // lịch nghỉ công ty: chỉ quản trị HRM / chủ doanh nghiệp
+  assert.equal((await demo.get(`/timeoff/calendar?month=${year}-12`)).status, 403);
+  const cal = await (await login('admin')).get(`/timeoff/calendar?month=${year}-12`);
   assert.ok(cal.data.items.some((x) => x.id === q.id));
 });
 
