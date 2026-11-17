@@ -172,17 +172,25 @@ export default function MyTasksPage() {
     for (let p = 2; p <= pages; p++) all = all.concat((await api.get('/tasks', { ...params, page: p })).items);
     return { ...first, items: all };
   }, [prefs.tab, prefs.sort, prefs.status, prefs.project_id, dq, limit, version]);
-  const items = data?.items || [];
+  // trạng thái đổi tạm trên giao diện trong lúc chờ máy chủ (bấm hoàn thành phản hồi ngay)
+  const [optimistic, setOptimistic] = useState({});
+  useEffect(() => setOptimistic({}), [data]);
+  const items = useMemo(() => (data?.items || []).map((t) => (optimistic[t.id] ? { ...t, status: optimistic[t.id] } : t)), [data, optimistic]);
   const groups = useMemo(() => groupTasks(items, prefs.group, projects), [items, prefs.group, projects]);
   const shown = COLUMNS.filter((c) => cols[c.key]);
   useEffect(() => { setLimit(200); }, [prefs.tab]);
 
   const toggleDone = async (t) => {
+    const next = t.status === 'done' ? 'todo' : 'done';
+    setOptimistic((o) => ({ ...o, [t.id]: next }));
     try {
-      const r = await api.put(`/tasks/${t.id}`, { status: t.status === 'done' ? 'todo' : 'done' });
-      if (t.status !== 'done') toast(r?.status === 'review' ? 'Đã gửi trưởng phòng duyệt — công việc chuyển sang Chờ đánh giá' : 'Đã hoàn thành công việc');
+      const r = await api.put(`/tasks/${t.id}`, { status: next });
+      if (next === 'done') toast(r?.status === 'review' ? 'Đã gửi trưởng phòng duyệt — công việc chuyển sang Chờ đánh giá' : 'Đã hoàn thành công việc');
       bump();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) {
+      setOptimistic(({ [t.id]: _, ...o }) => o);
+      toast(e.message, 'error');
+    }
   };
   const label = (list, v) => list.find((x) => x.value === v)?.label;
   const projectName = prefs.project_id ? projects.find((p) => String(p.id) === String(prefs.project_id))?.name : null;

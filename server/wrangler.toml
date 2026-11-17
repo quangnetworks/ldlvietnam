@@ -27,5 +27,10 @@ bucket_name = "ldlvietnam-workspace-files"
 [triggers]
 crons = ["10 19 * * *", "0 1 * * *"]   # 02:10 dọn dẹp · 08:00 nhắc việc HRM (giờ Việt Nam)
 
+# D1 đặt ở Mỹ (ENAM): chạy Worker gần D1 để mỗi truy vấn chỉ vài ms thay vì ~200 ms đi Việt Nam ↔ Mỹ.
+# Tài sản tĩnh (giao diện) vẫn phục vụ từ điểm gần người dùng.
+[placement]
+mode = "smart"
+
 [observability]
 enabled = true
