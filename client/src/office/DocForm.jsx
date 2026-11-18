@@ -159,7 +159,7 @@ export default function DocForm() {
         <div className="card">
           <div className="form-grid">
             <Field label="Tiêu đề văn bản" required>
-              <input className="input" value={form.title} onChange={set('title')} placeholder="VD: Quyết định ban hành chính sách..." autoFocus />
+              <input className="input" value={form.title} onChange={set('title')} placeholder="VD: Quyết định ban hành chính sách…" autoFocus />
             </Field>
             <Field label="Số hiệu văn bản" hint="Để trống và bật 'Cần cấp số' nếu muốn văn thư cấp số sau">
               <input className="input" value={form.code} onChange={set('code')} placeholder="VD: 125/QĐ-LDL" />
@@ -174,7 +174,7 @@ export default function DocForm() {
             </Field>
             <div className="span-2">
               <Field label="Nội dung">
-                <RichEditor value={form.content} onChange={set('content')} placeholder="Nhập nội dung văn bản..." />
+                <RichEditor value={form.content} onChange={set('content')} placeholder="Nhập nội dung văn bản…" />
               </Field>
             </div>
             <div className="span-2">

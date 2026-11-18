@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useApp, useFetch, useToast } from '../context.jsx';
-import { Avatar, Spinner, Empty, FilterSelect, Modal, Field, UserPicker, useShowMore } from '../components/ui.jsx';
+import { Avatar, Spinner, Empty, FilterSelect, Modal, Field, UserPicker, useShowMore, clickRow } from '../components/ui.jsx';
 import { useDebounced } from '../components/shell.jsx';
 import { HrHero, Kpi, HrCard, Pill, HBars, StackBar } from '../hrm/hrUi.jsx';
 import { readSheetFile, rowsToObjects, downloadCsv } from '../sheet.js';
@@ -116,7 +116,7 @@ export function HandoverTable({ items, hidePerson }) {
     <div className="table-wrap"><table className="table nowrap-cells">
       <thead><tr><th>Số biên bản</th><th>Loại</th>{!hidePerson && <th>Nhân viên</th>}<th>Lý do</th><th>Số tài sản</th><th>Ngày lập</th><th>Trạng thái</th></tr></thead>
       <tbody>{items.map((h) => (
-        <tr key={h.id} className="clickable hr-row" onClick={() => navigate(`/asset/handovers/${h.id}`)}>
+        <tr key={h.id} className="clickable hr-row" {...clickRow(() => navigate(`/asset/handovers/${h.id}`))}>
           <td><span className="hr-code">{h.code}</span></td><td><KindPill kind={h.kind} /></td>
           {!hidePerson && <td><span className="hr-name"><Avatar name={h.employee_name} color={h.employee_color} uid={h.employee_id} size={28} /><span><b>{h.employee_name}</b><small className="muted block">{h.employee_department || ''}</small></span></span></td>}
           <td>{REASON_LABEL[h.reason]}</td><td>{h.item_count}{h.total_value ? <small className="muted"> · {moneyShort(h.total_value)}</small> : null}</td>
@@ -197,7 +197,7 @@ export function AssetOverview() {
             <ul className="as-feed">{s.recent.map((t) => {
               const [label, tone] = TX[t.type] || [t.type, 'gray'];
               return (
-                <li key={t.id} onClick={() => navigate(`/asset/item/${t.asset_id}`)}>
+                <li key={t.id} {...clickRow(() => navigate(`/asset/item/${t.asset_id}`))}>
                   <Pill tone={tone}>{label}</Pill>
                   <span className="grow ellipsis"><span className="hr-code">{t.code}</span> <b>{t.asset_name}</b> <span className="muted">— {t.detail}</span></span>
                   <small className="muted nowrap">{t.actor_name} · {timeAgo(t.created_at)}</small>
@@ -298,7 +298,7 @@ export function AssetList() {
           <div className="table-wrap"><table className="table nowrap-cells">
             <thead><tr><th>Mã</th><th>Tài sản</th><th>Người sử dụng</th><th>Địa điểm</th><th>Nguyên giá</th><th>Còn lại</th><th>Trạng thái</th></tr></thead>
             <tbody>{shown.map((a) => (
-              <tr key={a.id} className="clickable hr-row" onClick={() => navigate(`/asset/item/${a.id}`)}>
+              <tr key={a.id} className="clickable hr-row" {...clickRow(() => navigate(`/asset/item/${a.id}`))}>
                 <td><span className="hr-code">{a.code}</span></td>
                 <td><span className="hr-name"><span className={cx('as-mini-icon', `tone-${a.kind === 'tool' ? 'amber' : 'blue'}`)}>{a.kind === 'tool' ? <Wrench size={14} /> : <Package size={14} />}</span>
                   <span><b>{a.name}</b><small className="muted block">{a.type || '—'}{a.serial ? ` · ${a.serial}` : ''}</small></span></span></td>
@@ -491,7 +491,7 @@ export function AssetPeople() {
           <div className="table-wrap"><table className="table nowrap-cells">
             <thead><tr><th>Nhân sự</th><th>Phòng ban</th><th>Trạng thái</th><th>Số tài sản</th><th>Nguyên giá</th><th>Biên bản chờ</th></tr></thead>
             <tbody>{shown.map((u) => (
-              <tr key={u.id} className="clickable hr-row" onClick={() => navigate(`/asset/people/${u.id}`)}>
+              <tr key={u.id} className="clickable hr-row" {...clickRow(() => navigate(`/asset/people/${u.id}`))}>
                 <td><span className="hr-name"><Avatar name={u.name} color={u.color} uid={u.id} size={30} /><span><b>{u.name}</b><small className="muted block">{u.title}</small></span></span></td>
                 <td>{u.department_name || '—'}</td>
                 <td><Pill tone={(WS[u.work_status] || WS.working)[1]}>{(WS[u.work_status] || WS.working)[0]}</Pill>{!u.active && <span className="hr-after"><Pill tone="gray">Đã khoá</Pill></span>}</td>

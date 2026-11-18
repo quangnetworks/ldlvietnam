@@ -121,7 +121,7 @@ export default function TaskCreateModal({ defaults, onClose, onCreated }) {
           </div>
         )}
         <div className="span-2">
-          <Field label="Mô tả"><RichEditor value={form.description} onChange={set('description')} placeholder="Mô tả chi tiết công việc..." minHeight={100} /></Field>
+          <Field label="Mô tả"><RichEditor value={form.description} onChange={set('description')} placeholder="Mô tả chi tiết công việc…" minHeight={100} /></Field>
         </div>
       </form>
     </Modal>

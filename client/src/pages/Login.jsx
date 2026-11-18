@@ -54,7 +54,7 @@ export default function Login() {
           </label>
         )}
         <button className="btn btn-primary btn-block" disabled={busy || !username || !password || (needOtp && otp.length !== 6)}>
-          {busy ? 'Đang đăng nhập...' : 'Đăng nhập'}
+          {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
       </form>
     </div>

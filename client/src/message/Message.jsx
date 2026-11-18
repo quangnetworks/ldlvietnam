@@ -104,7 +104,7 @@ function NewDirect({ onClose }) {
   };
   return (
     <Modal title="Nhắn tin trực tiếp" onClose={() => onClose(false)} width={440}>
-      <input className="input" autoFocus placeholder="Tìm đồng nghiệp" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="input" type="search" aria-label="Tìm đồng nghiệp" autoComplete="off" autoFocus placeholder="Tìm đồng nghiệp…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="move-list mt">
         {list.map((u) => (
           <div key={u.id} className="row gap-sm">

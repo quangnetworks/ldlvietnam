@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Store, MapPin, Camera, CalendarClock, AlertTriangle, Search, PackageMinus, ClipboardCheck, Download } from 'lucide-react';
 import { api, toFormData } from '../api.js';
 import { useApp, useFetch, useToast } from '../context.jsx';
-import { Spinner, Empty, FilterSelect, Modal, Field, UserPicker, useShowMore, foldVi } from '../components/ui.jsx';
+import { Spinner, Empty, FilterSelect, Modal, Field, UserPicker, useShowMore, foldVi, clickRow } from '../components/ui.jsx';
 import { useDebounced } from '../components/shell.jsx';
 import { HrHero, Kpi, HrCard, Pill } from '../hrm/hrUi.jsx';
 import { downloadCsv } from '../sheet.js';
@@ -195,7 +195,7 @@ export function MarketOverview() {
           <div className="table-wrap"><table className="table nowrap-cells">
             <thead><tr><th>Tài sản</th><th>NPP / điểm bán</th><th>Người phụ trách</th><th>Thoả thuận</th><th>Kiểm tra gần nhất</th><th>Trạng thái</th></tr></thead>
             <tbody>{shown.map((a) => (
-              <tr key={a.id} className="clickable hr-row" onClick={() => navigate(`/asset/item/${a.id}`)}>
+              <tr key={a.id} className="clickable hr-row" {...clickRow(() => navigate(`/asset/item/${a.id}`))}>
                 <td><b>{a.name}</b><small className="muted block"><span className="hr-code">{a.code}</span> {a.type || ''}</small></td>
                 <td><b>{a.partner}</b><small className="muted block">{[a.outlet, a.area].filter(Boolean).join(' · ')}</small></td>
                 <td>{a.holder_name || <span className="muted">—</span>}</td>

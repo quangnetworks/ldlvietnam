@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useFetch } from '../context.jsx';
 import { isoDate, startOfWeek, cx } from '../utils.js';
 import { useWework } from './WeworkLayout.jsx';
+import { clickRow } from '../components/ui.jsx';
 
 const DOW = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
@@ -97,7 +98,7 @@ export function Timeline({ tasks, onOpen }) {
         const s = toDay(t.start_date || t.due_date);
         const e = toDay(t.due_date || t.start_date);
         return (
-          <div key={t.id} className="tl-row" onClick={() => onOpen(t.id)}>
+          <div key={t.id} className="tl-row" {...clickRow(() => onOpen(t.id))}>
             <div className="tl-label ellipsis" title={t.title}>{t.title}</div>
             <div className="tl-track">
               <span className="tl-today" style={{ left: `${pct(today)}%` }} />

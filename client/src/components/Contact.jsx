@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { BookUser, MessageCircle, Phone, Search, Users, Check, X } from 'lucide-react';
 import { api } from '../api.js';
 import { useApp, useToast } from '../context.jsx';
-import { Avatar, Modal } from './ui.jsx';
+import { Avatar, Modal, clickRow } from './ui.jsx';
 import { cx } from '../utils.js';
 
 const strip = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
@@ -127,7 +127,7 @@ export function ContactsModal({ onClose }) {
                 </button>
               )}
               <Avatar name={u.name} color={u.color} uid={u.id} size={38} />
-              <div className="grow contact-info" onClick={() => canMessage && toggle(u)}>
+              <div className="grow contact-info" {...clickRow(() => canMessage && toggle(u))}>
                 <b className="ellipsis block">{u.name}</b>
                 <small className="muted ellipsis block">{[u.title, depName[u.department_id]].filter(Boolean).join(' · ') || `@${u.username}`}</small>
                 {u.phone && <small className="contact-phone">{u.phone}</small>}

@@ -59,14 +59,14 @@ function BulkInner({ users }) {
         <div className="bulk-panel">
           <b>Đã chọn {selected.length}</b>
           <select className="input input-sm" value="" onChange={(e) => e.target.value && run('update', { status: e.target.value })} disabled={!selected.length}>
-            <option value="">Đổi trạng thái...</option>
+            <option value="">Đổi trạng thái…</option>
             {Object.entries(TASK_STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
           </select>
           <select className="input input-sm" value="" onChange={(e) => e.target.value && run('update', { priority: e.target.value })} disabled={!selected.length}>
-            <option value="">Đổi ưu tiên...</option>
+            <option value="">Đổi ưu tiên…</option>
             <option value="normal">Bình thường</option><option value="important">Quan trọng</option><option value="urgent">Khẩn cấp</option><option value="critical">Quan trọng & khẩn cấp</option>
           </select>
-          <div style={{ minWidth: 200 }}><UserPicker users={users} value={assignee} onChange={setAssignee} placeholder="Giao cho..." /></div>
+          <div style={{ minWidth: 200 }}><UserPicker users={users} value={assignee} onChange={setAssignee} placeholder="Giao cho…" /></div>
           <button className="btn btn-sm" disabled={!selected.length || !assignee} onClick={() => run('update', { assignee_id: assignee })}>Giao việc</button>
           <input type="date" className="input input-sm" value={due} onChange={(e) => setDue(e.target.value)} />
           <button className="btn btn-sm" disabled={!selected.length || !due} onClick={() => run('update', { due_date: due })}>Đặt thời hạn</button>

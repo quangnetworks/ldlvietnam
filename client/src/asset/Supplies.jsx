@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useApp, useFetch, useToast } from '../context.jsx';
-import { Spinner, Empty, FilterSelect, Modal, Field, UserPicker, useShowMore, foldVi } from '../components/ui.jsx';
+import { Spinner, Empty, FilterSelect, Modal, Field, UserPicker, useShowMore, foldVi, clickRow } from '../components/ui.jsx';
 import { useDebounced } from '../components/shell.jsx';
 import { HrHero, Kpi, HrCard, Pill } from '../hrm/hrUi.jsx';
 import { downloadCsv } from '../sheet.js';
@@ -252,7 +252,7 @@ export function SupplyOverview() {
           <div className="table-wrap"><table className="table nowrap-cells sp-table">
             <thead><tr><th>Người giữ</th><th>Khu vực / NPP</th>{items.map((i) => <th key={i.id} className="num">{i.name}</th>)}<th>Ghi chú</th></tr></thead>
             <tbody>{shown.map((h) => (
-              <tr key={h.id} className={cx('clickable hr-row', owes(h, items) && 'sp-owes')} onClick={() => navigate(`/asset/supplies/holder/${h.id}`)}>
+              <tr key={h.id} className={cx('clickable hr-row', owes(h, items) && 'sp-owes')} {...clickRow(() => navigate(`/asset/supplies/holder/${h.id}`))}>
                 <td><span className="hr-name"><span className={cx('hr-card-icon', h.kind === 'partner' ? 'tone-aqua' : 'tone-blue')}>{h.kind === 'partner' ? <Store size={15} /> : <UserRound size={15} />}</span>
                   <span><b>{h.name}</b><small className="block"><HolderTag h={h} /></small></span></span></td>
                 <td>{h.area || '—'}{h.partner ? <small className="muted block">{h.partner}</small> : null}</td>

@@ -475,7 +475,7 @@ function AppUsersModal({ app, onClose, onSaved }) {
           const d = Number(e.target.value);
           if (d) setIds([...new Set([...ids, ...users.filter((u) => u.department_id === d).map((u) => u.id)])]);
         }}>
-          <option value="">+ Thêm cả phòng ban...</option>
+          <option value="">+ Thêm cả phòng ban…</option>
           {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
       </div>

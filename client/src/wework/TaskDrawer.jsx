@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api, toFormData } from '../api.js';
 import { useApp, useFetch, useToast } from '../context.jsx';
-import { Drawer, Spinner, Avatar, UserPicker, SafeHtml, RichEditor, FileChip, Progress } from '../components/ui.jsx';
+import { Drawer, Spinner, Avatar, UserPicker, SafeHtml, RichEditor, FileChip, Progress, clickRow } from '../components/ui.jsx';
 import { TASK_STATUS, RECURRING, fmtDateTime, timeAgo, cx } from '../utils.js';
 import { useWework } from './WeworkLayout.jsx';
 import { StatusCircle, TaskTags, useAssignable, createTaskList } from './taskParts.jsx';
@@ -280,7 +280,7 @@ export function TaskDetail({ id, onClose, onChanged, standalone }) {
           ))}
           {!ro && (
             <form onSubmit={addCheck} className="row gap mt">
-              <input className="input" value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder="Thêm mục kiểm tra..." />
+              <input className="input" value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder="Thêm mục kiểm tra…" />
               <button className="btn btn-sm" disabled={!newItem.trim()}><Plus size={14} /></button>
             </form>
           )}
@@ -295,7 +295,7 @@ export function TaskDetail({ id, onClose, onChanged, standalone }) {
             )}
           </div>
           {t.subtasks.map((s) => (
-            <div key={s.id} className="subtask" onClick={() => openTask(s.id)}>
+            <div key={s.id} className="subtask" {...clickRow(() => openTask(s.id))}>
               <StatusCircle task={s} size={20} onChange={async (st) => {
                 try { const r = await api.put(`/tasks/${s.id}`, { status: st }); if (st === 'done' && r?.status === 'review') toast('Đã gửi trưởng phòng duyệt — công việc chuyển sang Chờ đánh giá'); } catch (e) { toast(e.message, 'error'); }
                 reload(); onChanged?.();

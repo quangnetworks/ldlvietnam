@@ -297,7 +297,7 @@ export function UserPicker({ users, value, onChange, multiple = false, placehold
         <div className="picker-menu">
           <div className="picker-search">
             <Search size={14} />
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm kiếm..." />
+            <input type="search" aria-label="Tìm kiếm" autoComplete="off" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm kiếm…" />
           </div>
           <div className="menu-scroll">
             {list.map((u) => (
@@ -326,7 +326,8 @@ export function MultiSelect({ options, value = [], onChange, placeholder = 'Ch�
   const byId = new Map(options.map((o) => [o.value, o]));
   return (
     <div className="picker" ref={ref} onClick={stopLabelActivation}>
-      <div className="picker-control" onClick={() => setOpen((o) => !o)}>
+      <div className="picker-control" onClick={() => setOpen((o) => !o)} tabIndex={0} role="button" aria-haspopup="listbox" aria-expanded={open}
+        onKeyDown={(e) => e.key === 'Enter' && setOpen((o) => !o)}>
         {!value.length && <span className="muted">{placeholder}</span>}
         {value.map((v) => (
           <span key={v} className="chip">
@@ -446,6 +447,12 @@ export function RichEditor({ value, onChange, placeholder, minHeight = 160 }) {
     </div>
   );
 }
+
+/** Phần tử không phải nút nhưng bấm được (dòng bảng, thẻ): thêm Tab + Enter / Space cho bàn phím. */
+export const clickRow = (fn) => ({
+  onClick: fn, tabIndex: 0,
+  onKeyDown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); fn(e); } },
+});
 
 export function Field({ label, required, children, hint }) {
   return (

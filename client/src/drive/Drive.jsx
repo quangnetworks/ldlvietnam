@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { api, toFormData } from '../api.js';
 import { useApp, useFetch, useToast } from '../context.jsx';
-import { Avatar, Spinner, Empty, Modal, Dropdown, MenuItem, UserPicker } from '../components/ui.jsx';
+import { Avatar, Spinner, Empty, Modal, Dropdown, MenuItem, UserPicker, clickRow } from '../components/ui.jsx';
 import { useDebounced } from '../components/shell.jsx';
 import { fmtDateTime, fileSize, cx } from '../utils.js';
 
@@ -195,7 +195,7 @@ export default function DrivePage() {
           <thead><tr><th>Tên</th><th>Chủ sở hữu</th><th>Cập nhật</th><th>Kích thước</th><th style={{ width: 44 }} /></tr></thead>
           <tbody>{data.items.map((it) => (
             <tr key={it.id} className={cx(space !== 'trash' && 'clickable')} onDoubleClick={() => openItem(it)}>
-              <td onClick={() => openItem(it)}>
+              <td {...clickRow(() => openItem(it))}>
                 <span className="row gap-sm">
                   {it.kind === 'folder' ? <Folder size={20} className="text-blue" fill="currentColor" fillOpacity={0.15} /> : <FileText size={20} className="muted" />}
                   <span className="ellipsis">{it.name}</span>

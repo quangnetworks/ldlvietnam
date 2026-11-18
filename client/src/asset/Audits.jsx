@@ -5,7 +5,7 @@ import QRCode from 'qrcode';
 import { ClipboardList, Plus, ScanLine, CheckCircle2, AlertTriangle, MapPin, Printer, Download, Lock, Undo2, ArrowLeft, QrCode } from 'lucide-react';
 import { api } from '../api.js';
 import { useApp, useFetch, useToast } from '../context.jsx';
-import { Spinner, Empty, Modal, Field } from '../components/ui.jsx';
+import { Spinner, Empty, Modal, Field, clickRow } from '../components/ui.jsx';
 import { HrHero, Kpi, HrCard, Pill } from '../hrm/hrUi.jsx';
 import { downloadCsv } from '../sheet.js';
 import { fmtDate, fmtDateTime, cx } from '../utils.js';
@@ -99,7 +99,7 @@ export function AuditList() {
           <div className="table-wrap"><table className="table nowrap-cells">
             <thead><tr><th>Đợt kiểm kê</th><th>Tiến độ</th><th>Hỏng / kém</th><th>Sai vị trí</th><th>Trạng thái</th><th>Mở bởi</th></tr></thead>
             <tbody>{list.map((x) => (
-              <tr key={x.id} className="clickable hr-row" onClick={() => navigate(`/asset/audits/${x.id}`)}>
+              <tr key={x.id} className="clickable hr-row" {...clickRow(() => navigate(`/asset/audits/${x.id}`))}>
                 <td><b>{x.name}</b><small className="muted block">{fmtDate(x.created_at)}{x.closed_at ? ` → ${fmtDate(x.closed_at)}` : ''}</small></td>
                 <td><div className="au-progress"><span style={{ width: `${pct(x.found, x.total)}%` }} /></div><small className="muted">{x.found || 0}/{x.total} ({pct(x.found, x.total)}%)</small></td>
                 <td>{x.bad || 0}</td><td>{x.moved || 0}</td>

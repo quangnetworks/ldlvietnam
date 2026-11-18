@@ -48,7 +48,7 @@ function NotesDrawer({ onClose }) {
     <Drawer onClose={onClose} width={420}>
       <div className="td-head"><b className="grow">Ghi chú</b><button className="icon-btn" onClick={onClose} aria-label="Đóng"><X size={18} /></button></div>
       <div className="td-scroll">
-        <textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Viết ghi chú nhanh..."
+        <textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Viết ghi chú nhanh…"
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) add(); }} />
         <button className="btn btn-primary btn-sm mt" disabled={!text.trim()} onClick={add}><Plus size={14} /> Tạo mới</button>
         <div className="notes">

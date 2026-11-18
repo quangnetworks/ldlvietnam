@@ -88,7 +88,7 @@ export default function AvatarEditor({ userId, name, color, size = 100, onChange
         <Modal title="Ảnh đại diện mới" width={420} onClose={() => setPreview(null)}
           footer={<>
             <button className="btn" onClick={() => input.current.click()}>Chọn ảnh khác</button>
-            <button className="btn btn-success" disabled={busy} onClick={save}>{busy ? 'Đang lưu...' : 'Lưu ảnh'}</button>
+            <button className="btn btn-success" disabled={busy} onClick={save}>{busy ? 'Đang lưu…' : 'Lưu ảnh'}</button>
           </>}>
           <div className="avatar-preview">
             <Avatar src={preview.url} name={name} size={160} />

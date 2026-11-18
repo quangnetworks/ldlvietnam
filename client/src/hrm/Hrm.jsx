@@ -12,7 +12,7 @@ import { SalesFacts, RoleBadge } from './SalesOrg.jsx';
 import { HrHero, Kpi, HrCard, Pill, HBars, StackBar, WORK_TONE, WORK_COLOR, daysLeft } from './hrUi.jsx';
 import { api } from '../api.js';
 import { useApp, useFetch, useToast } from '../context.jsx';
-import { Avatar, Spinner, Field, Empty, UserPicker, FilterSelect, Tabs, useShowMore, Modal } from '../components/ui.jsx';
+import { Avatar, Spinner, Field, Empty, UserPicker, FilterSelect, Tabs, useShowMore, Modal, clickRow } from '../components/ui.jsx';
 import { ContractsPanel, CareersPanel, DocumentsPanel, ImportProfilesModal, useHrCatalog, CATALOG_LABELS } from './HrmRecords.jsx';
 import { useDebounced } from '../components/shell.jsx';
 import { fmtDate, cx } from '../utils.js';
@@ -232,7 +232,7 @@ export function HrmEmployees() {
                 onChange={() => setPicked(allPicked ? new Set() : new Set(items.map((e) => e.id)))} /></th>
               <th>Mã NV</th><th>Nhân sự</th>{COLUMN_SETS[colSet].cols.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
             <tbody>{shown.map((e) => (
-              <tr key={e.id} className={cx('clickable hr-row', picked.has(e.id) && 'picked')} onClick={() => navigate(`/hrm/employees/${e.id}`)}>
+              <tr key={e.id} className={cx('clickable hr-row', picked.has(e.id) && 'picked')} {...clickRow(() => navigate(`/hrm/employees/${e.id}`))}>
                 <td className="hr-pick" onClick={(ev) => ev.stopPropagation()}><input type="checkbox" aria-label={`Chọn ${e.name}`} checked={picked.has(e.id)} onChange={() => togglePick(e.id)} /></td>
                 <td>{e.employee_code ? <span className="hr-code">{e.employee_code}</span> : <span className="muted">—</span>}</td>
                 <td><span className="hr-name"><Avatar name={e.name} color={e.color} uid={e.id} size={32} /><span><b>{e.name}</b>{e.engagement === 'collaborator' && <span className="hr-ctv" title="Cộng tác viên">CTV</span>}<small className="muted block">{e.title}</small></span></span></td>

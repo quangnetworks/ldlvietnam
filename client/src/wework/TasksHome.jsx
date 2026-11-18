@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Plus, Search, ChevronRight, Asterisk, X, Target, Trash2, Save, ClipboardList } from 'lucide-react';
 import { api } from '../api.js';
 import { useApp, useFetch, useToast } from '../context.jsx';
-import { Avatar, FilterSelect, Dropdown, MenuItem, Spinner, Empty, Progress, Modal, Field } from '../components/ui.jsx';
+import { Avatar, FilterSelect, Dropdown, MenuItem, Spinner, Empty, Progress, Modal, Field, clickRow } from '../components/ui.jsx';
 import { useDebounced } from '../components/shell.jsx';
 import { weekLabel, fmtDate, cx } from '../utils.js';
 import { useWework } from './WeworkLayout.jsx';
@@ -100,7 +100,7 @@ function RightPanel({ onPick }) {
       <div className="rp-card">
         <div className="rp-head">MỤC TIÊU <button className="link-btn" onClick={() => setGoalForm({})}>+ THÊM</button></div>
         {s.goals.map((g) => (
-          <div key={g.id} className="goal" onClick={() => setGoalForm(g)} title="Bấm để gắn công việc liên quan, cập nhật tiến độ">
+          <div key={g.id} className="goal" {...clickRow(() => setGoalForm(g))} title="Bấm để gắn công việc liên quan, cập nhật tiến độ">
             <div className="row"><Target size={14} /> <span className="grow ellipsis">{g.title}</span><b>{g.progress}%</b></div>
             <Progress value={g.progress} />
             <small className="muted goal-meta">{g.task_count ? `${g.task_done}/${g.task_count} công việc hoàn thành` : 'Chưa gắn công việc'}
@@ -295,9 +295,9 @@ export default function TasksHome({ mode }) {
             )}
             {data && data.total > data.limit ? (
               <div className="simple-pager">
-                <button className="icon-btn" disabled={data.page <= 1} onClick={() => setParam({ page: data.page - 1 })}>←</button>
+                <button className="icon-btn" aria-label="Trang trước" disabled={data.page <= 1} onClick={() => setParam({ page: data.page - 1 })}>←</button>
                 <span>Trang {data.page}</span>
-                <button className="icon-btn" disabled={data.page * data.limit >= data.total} onClick={() => setParam({ page: data.page + 1 })}>→</button>
+                <button className="icon-btn" aria-label="Trang sau" disabled={data.page * data.limit >= data.total} onClick={() => setParam({ page: data.page + 1 })}>→</button>
               </div>
             ) : data && items.length ? <div className="simple-pager"><span>Trang 1</span></div> : null}
           </>
