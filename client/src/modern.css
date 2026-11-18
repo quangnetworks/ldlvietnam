@@ -255,3 +255,17 @@
   .ui-modern .to-stat b { font-size: 23px; }
   .ui-modern .to-row { padding: 12px 14px; }
 }
+
+/* ---------------------------------------------------------------- Web Interface Guidelines (vercel-labs) */
+/* chạm: bỏ trễ double-tap zoom; cuộn trong hộp thoại / menu không kéo trang phía sau */
+:root:has(.ui-modern) :is(a, button, input, select, textarea, label, summary) { touch-action: manipulation; }
+:root:has(.ui-modern) :is(.modal-body, .drawer, .dropdown-menu, .picker-menu, .notif-panel) { overscroll-behavior: contain; }
+/* tiêu đề không để một chữ rơi xuống dòng cuối */
+.ui-modern :is(h1, h2, h3) { text-wrap: balance; }
+/* ô tìm kiếm type="search": giữ giao diện phẳng như ô cũ */
+.ui-modern input[type='search'] { appearance: none; -webkit-appearance: none; }
+.ui-modern input[type='search']::-webkit-search-cancel-button { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root:has(.ui-modern) :is(.modal, .drawer, .toast) { animation: none !important; }
+  .ui-modern *, :root:has(.ui-modern) .modal * { transition-duration: 0s !important; }
+}

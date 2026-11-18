@@ -536,7 +536,7 @@ textarea.input { height: auto; resize: vertical; }
 .task-assignee { width: 110px; display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; flex: none; }
 .status-circle {
   border-radius: 50%; border: 1.5px solid #adb5bd; display: grid; place-items: center; flex: none; color: #fff; background: var(--bg);
-  transition: all 0.15s;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
 }
 .status-circle:hover { border-color: #37b24d; color: #37b24d; }
 .status-circle.done { background: #37b24d; border-color: #37b24d; color: #fff; }

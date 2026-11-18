@@ -215,7 +215,7 @@ function LeaveListPage({ all }) {
       <div className="page-head">
         <h1>{!all ? 'Đề xuất của tôi' : meta.see_all ? 'Tất cả đề xuất' : 'Đề xuất liên quan'}</h1>
         <div className="row gap-sm wrap">
-          <div className="ww-search"><Search size={14} /><input value={f.q} onChange={(e) => set({ q: e.target.value, page: 1 })} placeholder="Tìm đề xuất, nhân sự" /></div>
+          <div className="ww-search"><Search size={14} /><input type="search" aria-label="Tìm đề xuất, nhân sự" autoComplete="off" value={f.q} onChange={(e) => set({ q: e.target.value, page: 1 })} placeholder="Tìm đề xuất, nhân sự…" /></div>
           {canManage && all && (
             <Dropdown align="right" width={240} trigger={(o, t) => <button className="btn" onClick={t}><BellRing size={15} /> Tiện ích <ChevronDown size={14} /></button>}>
               {(close) => (<>

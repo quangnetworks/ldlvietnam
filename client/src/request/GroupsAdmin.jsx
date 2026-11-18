@@ -87,7 +87,7 @@ export function GroupsAdmin({ bulk = false }) {
           </div>
         </div>
         <div className="rq-actions">
-          <div className="rq-searchbox"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm nhóm đề xuất" /><Search size={15} /></div>
+          <div className="rq-searchbox"><input type="search" aria-label="Tìm nhóm đề xuất" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm nhóm đề xuất…" /><Search size={15} /></div>
           <GroupTools selected={selected} groups={all} onDone={refresh} />
           <Dropdown align="right" trigger={(o, t) => <button className="btn btn-primary" onClick={t}>Tạo nhóm đề xuất <ChevronDown size={14} /></button>}>
             <MenuItem icon={Plus} onClick={() => navigate('/request/settings/group/new')}>Tạo nhóm mới</MenuItem>

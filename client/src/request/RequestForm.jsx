@@ -20,7 +20,7 @@ function GroupChooser({ onPick }) {
   return (
     <div className="rq-page">
       <div className="rq-head"><div className="grow"><h1>Tạo đề xuất</h1><p className="muted">Chọn loại đề xuất bạn muốn gửi</p></div>
-        <div className="rq-searchbox"><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm nhóm đề xuất" /><Search size={15} /></div>
+        <div className="rq-searchbox"><input type="search" aria-label="Tìm nhóm đề xuất" autoComplete="off" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm nhóm đề xuất…" /><Search size={15} /></div>
       </div>
       <div className="rq-choose-cat">
         <h4>Không thuộc nhóm</h4>

@@ -229,7 +229,7 @@ export default function RequestDetail() {
                 ))}
               </ul>
               <div className="rq-task-new">
-                <input className="input input-sm grow" value={task.title} placeholder="Tạo công việc, chọn người được giao, nhấn Enter để lưu"
+                <input className="input input-sm grow" aria-label="Tên công việc mới" value={task.title} placeholder="Tạo công việc, chọn người được giao, nhấn Enter để lưu…"
                   onChange={(e) => setTask({ ...task, title: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && addTask()} />
                 <div className="rq-task-user"><UserPicker users={users} value={task.assignee_id} onChange={(v) => setTask({ ...task, assignee_id: v })} placeholder="Giao cho" /></div>
                 <input className="input input-sm" type="date" aria-label="Hạn" value={task.due_date} onChange={(e) => setTask({ ...task, due_date: e.target.value })} />
@@ -240,7 +240,7 @@ export default function RequestDetail() {
             <Block title={`Liên kết (${q.links?.length || 0})`} right={<button className="btn btn-sm" onClick={() => setLink('')}><Link2 size={14} /> Thêm liên kết</button>}>
               {link !== null && (
                 <div className="row gap-sm mb">
-                  <input className="input input-sm grow" autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="Mã đề xuất (VD #123) hoặc dán đường dẫn" />
+                  <input className="input input-sm grow" aria-label="Đề xuất liên kết" autoComplete="off" autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="Mã đề xuất (VD #123) hoặc dán đường dẫn…" />
                   <button className="btn btn-sm btn-primary" onClick={async () => { if (await act(() => api.post(`/requests/${id}/links`, { linked: link }), 'Đã thêm liên kết')) setLink(null); }}>Thêm</button>
                   <button className="btn btn-sm" onClick={() => setLink(null)}>Huỷ</button>
                 </div>

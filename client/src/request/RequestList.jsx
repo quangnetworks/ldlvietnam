@@ -150,7 +150,7 @@ export default function RequestList({ adminAll = false }) {
           </div>
         </div>
         <div className="rq-actions">
-          <div className="rq-searchbox"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm kiếm đề xuất" /><Search size={15} /></div>
+          <div className="rq-searchbox"><input type="search" aria-label="Tìm kiếm đề xuất" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm kiếm đề xuất…" /><Search size={15} /></div>
           <button className={cx('btn', filterCount && 'btn-outline-primary')} onClick={() => setFilterOpen(true)}>Bộ lọc {filterCount > 0 && `(${filterCount})`} <ChevronRight size={14} /></button>
           <Link className="btn btn-primary" to={group ? `/request/new?group_id=${group.id}` : '/request/new'}>Tạo đề xuất</Link>
         </div>
@@ -162,9 +162,9 @@ export default function RequestList({ adminAll = false }) {
       )}
       {data && (
         <div className="simple-pager">
-          <button className="icon-btn" disabled={data.page <= 1} onClick={() => setParam({ page: data.page - 1 })}>←</button>
+          <button className="icon-btn" aria-label="Trang trước" disabled={data.page <= 1} onClick={() => setParam({ page: data.page - 1 })}>←</button>
           <span>Trang {data.page}</span>
-          <button className="icon-btn" disabled={data.page * data.limit >= data.total} onClick={() => setParam({ page: data.page + 1 })}>→</button>
+          <button className="icon-btn" aria-label="Trang sau" disabled={data.page * data.limit >= data.total} onClick={() => setParam({ page: data.page + 1 })}>→</button>
         </div>
       )}
       {filterOpen && <FilterModal params={params} onClose={() => setFilterOpen(false)} onApply={(f) => { setParam(f); setFilterOpen(false); }} />}
