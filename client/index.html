@@ -31,6 +31,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Lexend:wght@500;600;700&display=swap" rel="stylesheet" />
     <script>
       // Áp giao diện sáng/tối trước khi vẽ trang để không bị nháy màu
+      document.documentElement.classList.add('js');
       try {
         var t = localStorage.getItem('ldl_theme') || 'system';
         if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

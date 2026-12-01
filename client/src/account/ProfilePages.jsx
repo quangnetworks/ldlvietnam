@@ -74,11 +74,11 @@ export function ProfileView() {
           </dl>
         </section>
         <section className="profile-sec">
-          <h4>NHÓM NGƯỜI DÙNG ({p.groups.length})</h4>
+          <h4>Nhóm người dùng ({p.groups.length})</h4>
           <div className="chips">{p.groups.map((g) => <Link key={g.id} to={`/account/groups?open=${g.id}`} className="chip">{g.name}</Link>)}</div>
         </section>
         <section className="profile-sec">
-          <h4>NGƯỜI BÁO CÁO TRỰC TIẾP ({p.reports.length})</h4>
+          <h4>Người báo cáo trực tiếp ({p.reports.length})</h4>
           <div className="person-grid">{p.reports.map((u) => <PersonChip key={u.id} u={u} />)}</div>
         </section>
         <section className="profile-sec">
