@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { defineConfig } from 'vitest/config';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 
@@ -18,6 +19,7 @@ export default defineConfig(async () => {
             VIEWER_TOKEN: 'test-viewer-token-0123456789',
             ALLOW_DEV_AUTH: 'false',
             ADMIN_EMAILS: 'owner@example.com',
+            BINGO_INGEST_TOKEN_SHA256: createHash('sha256').update('test-ingest-token-0123456789abcdef0123456789abcdef').digest('hex'),
           },
         },
       }),

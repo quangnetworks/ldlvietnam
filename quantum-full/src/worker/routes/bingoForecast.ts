@@ -11,7 +11,7 @@ import { actorFromContext, auditStatement } from '../lib/audit';
 import { cached } from '../lib/cache';
 import { ApiError, PaginationQuery, conflict, notFound, nowIso, pageMeta, parseJson, parseQuery } from '../lib/http';
 import type { AppEnv } from '../lib/types';
-import { SCRAPE_WINDOW, loadState, runBingoPipeline, type FeaturesRecord, type LockedModels, type ScrapeState } from '../services/bingoPipeline';
+import { COLLECTOR_SOURCE, SCRAPE_WINDOW, loadState, runBingoPipeline, type FeaturesRecord, type LockedModels, type ScrapeState } from '../services/bingoPipeline';
 
 export const bingoForecastRoutes = new Hono<AppEnv>();
 
@@ -30,15 +30,16 @@ async function recentResults(db: D1Database, n: number): Promise<number[][]> {
 bingoForecastRoutes.get('/bingo18/forecast', async (c) => {
   const db = c.env.DB;
   const now = nowIso();
-  const [board0, feat, forecast, last, enabled, scrape, openConflicts, health] = await Promise.all([
+  const [board0, feat, forecast, last, enabled, scrape, openConflicts, health, collector] = await Promise.all([
     loadState<Board>(db, 'board'),
     loadState<FeaturesRecord>(db, 'features'),
     db.prepare('SELECT target_code, based_on_code, based_on_count, created_at, display_model, models_json, hash FROM bingo18_forecasts ORDER BY target_code DESC LIMIT 1').first<{ target_code: string; based_on_code: string; based_on_count: number; created_at: string; display_model: string; models_json: string; hash: string }>(),
     lastDraw(db),
-    getSetting<{ enabled: boolean }>(db, 'bingo18_source_official', { enabled: true }),
+    getSetting<{ enabled: boolean; cloud?: boolean }>(db, 'bingo18_source_official', { enabled: true }),
     loadState<ScrapeState>(db, 'scrape'),
     db.prepare("SELECT COUNT(*) AS n FROM bingo18_conflicts WHERE status = 'open'").first<{ n: number }>(),
     db.prepare('SELECT checked_at, trigger_kind, status, http_status, rows_read, new_rows, verified_rows, conflicts, latest_code, message FROM bingo18_source_health ORDER BY id DESC LIMIT 1').first(),
+    db.prepare('SELECT checked_at, status, message, latest_code FROM bingo18_source_health WHERE source = ? ORDER BY id DESC LIMIT 1').bind(COLLECTOR_SOURCE).first<{ checked_at: string; status: string; message: string; latest_code: string | null }>(),
   ]);
   const board = normalizeBoard(board0 ?? emptyBoard());
   const lb = leaderboard(board);
@@ -85,7 +86,10 @@ bingoForecastRoutes.get('/bingo18/forecast', async (c) => {
       model: feat ? { rebuiltAt: feat.rebuiltAt, tunedHalfLife: feat.tuning.halfLife, tuningGains: feat.tuning.gains } : null,
       data: {
         lastDraw: last ? { code: last.draw_code, date: last.draw_date, drawAt: lastTime, result: [last.d1, last.d2, last.d3], importedAt: last.imported_at, verified: last.verification_status === 'verified' } : null,
-        source: { enabled: enabled.enabled, pausedUntil: scrape?.pausedUntil && scrape.pausedUntil > now ? scrape.pausedUntil : null, lastStatus: scrape?.lastStatus ?? null, lastMessage: scrape?.lastMessage ?? null, lastAttemptAt: scrape?.lastAttemptAt ?? null, lastCheck: health ?? null },
+        collector: collector
+          ? { lastAt: collector.checked_at, status: collector.status, message: collector.message, minutesAgo: Math.floor((Date.parse(now) - Date.parse(collector.checked_at)) / 60000) }
+          : null,
+        source: { enabled: enabled.enabled, cloud: !!enabled.cloud, pausedUntil: scrape?.pausedUntil && scrape.pausedUntil > now ? scrape.pausedUntil : null, lastStatus: scrape?.lastStatus ?? null, lastMessage: scrape?.lastMessage ?? null, lastAttemptAt: scrape?.lastAttemptAt ?? null, lastCheck: health ?? null },
         openConflicts: openConflicts?.n ?? 0,
       },
     },
@@ -159,17 +163,18 @@ bingoForecastRoutes.post('/bingo18/fetch-now', async (c) => {
 });
 
 bingoForecastRoutes.put('/bingo18/source-settings', async (c) => {
-  const b = await parseJson(c, z.object({ enabled: z.boolean() }));
+  const b0 = await parseJson(c, z.object({ enabled: z.boolean(), cloud: z.boolean().optional() }));
   const db = c.env.DB;
-  const before = await getSetting<{ enabled: boolean }>(db, 'bingo18_source_official', { enabled: true });
+  const before = await getSetting<{ enabled: boolean; cloud?: boolean }>(db, 'bingo18_source_official', { enabled: true });
+  const b = { enabled: b0.enabled, cloud: b0.cloud ?? !!before.cloud };
   const user = c.get('user');
   await db.batch([
     db
       .prepare("INSERT INTO app_settings (key, value_json, updated_by, updated_at) VALUES ('bingo18_source_official', ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at")
-      .bind(JSON.stringify({ enabled: b.enabled }), user.id, nowIso()),
+      .bind(JSON.stringify(b), user.id, nowIso()),
     auditStatement(c, { action: 'bingo18.source_settings', entityType: 'app_settings', entityId: 'bingo18_source_official', before, after: b }),
   ]);
-  return c.json({ data: { enabled: b.enabled, retryGapSeconds: SCRAPE_WINDOW.retryGapSec, maxPerDraw: SCRAPE_WINDOW.maxPerDraw } });
+  return c.json({ data: { enabled: b.enabled, cloud: b.cloud, retryGapSeconds: SCRAPE_WINDOW.retryGapSec, maxPerDraw: SCRAPE_WINDOW.maxPerDraw } });
 });
 
 /** Quản trị: xử lý xung đột (giữ số của nguồn chính thức hoặc số đã lưu). */

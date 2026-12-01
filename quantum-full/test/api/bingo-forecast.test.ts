@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { api, VIEWER } from './helpers';
+import { ADMIN, api, VIEWER } from './helpers';
 import { VIETLOTT_BINGO_TABLE } from '../vietlottFixtures';
 import { advanceForecasts, loadState, maybeScrape, runBingoPipeline } from '../../src/worker/services/bingoPipeline';
 import { dayResults } from '../../src/worker/db/bingoTime';
@@ -10,6 +10,9 @@ const actor = { db: env.DB, actorId: 'test:cron', actorRole: 'system', requestId
 const page = (status = 200, body = `<html>${VIETLOTT_BINGO_TABLE}</html>`) => async () => new Response(body, { status, headers: { 'content-type': 'text/html' } });
 const vn = (date: string, time: string) => new Date(`${date}T${time}+07:00`).toISOString();
 const code = (n: number) => String(n).padStart(7, '0');
+const INGEST = 'test-ingest-token-0123456789abcdef0123456789abcdef';
+/** Bật đọc vietlott.vn từ máy chủ (mặc định tắt vì vietlott.vn từ chối Cloudflare; dùng bộ thu Windows). */
+const cloudOn = () => env.DB.prepare("UPDATE app_settings SET value_json = '{\"enabled\":true,\"cloud\":true}' WHERE key = 'bingo18_source_official'").run();
 
 /** 159 kỳ của ngày 30/11 (mã 0198601 → 0198759), như nguồn mở; để suy giờ quay ngày 01/12. */
 async function seedHistory() {
@@ -26,6 +29,7 @@ async function seedHistory() {
 describe('BINGO18 Prediction System: pipeline, khoá trước, chấm điểm, quyền', () => {
   it('Đọc nguồn chính thức, khoá dự báo, chấm, void khi khoá muộn, xung đột, giờ quay suy ra', async () => {
     const src = await seedHistory();
+    await cloudOn();
     // Kỳ 0198835 đã có từ nguồn mở nhưng KHÁC số ⇒ xung đột; kỳ 0198834 trùng số ⇒ được nâng lên đã xác minh.
     await env.DB.batch([
       env.DB.prepare('INSERT INTO bingo18_draws (draw_code, draw_date, d1, d2, d3, total, data_source_id, source_hash) VALUES (?, ?, 1, 1, 1, 3, ?, ?)').bind('0198835', '2026-12-01', src, 'x35'),
@@ -106,6 +110,7 @@ describe('BINGO18 Prediction System: pipeline, khoá trước, chấm điểm, q
 
   it('Nhịp đọc: phút +2 và +5 sau giờ quay, tối đa 2 lần/kỳ; bị chặn thì tạm dừng 1 giờ', async () => {
     await seedHistory();
+    await cloudOn();
     const firstId = (await env.DB.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM bingo18_source_health').first<{ m: number }>())!.m;
     // Trang hợp lệ nhưng không có kỳ mới (ngày tương lai bị bỏ qua) ⇒ trạng thái no_new.
     const noNew = page(200, '<html><table><tr><td><a href="#">01/01/2099</a><div><a href="#">#0999999</a></div></td><td><span class="bong_tron_bingo small">1</span><span class="bong_tron_bingo small">2</span><span class="bong_tron_bingo small">3</span></td><td>6</td></tr></table></html>');
@@ -141,5 +146,39 @@ describe('BINGO18 Prediction System: pipeline, khoá trước, chấm điểm, q
     const audit = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'bingo18.source_settings'").first<{ n: number }>();
     expect(audit!.n).toBe(1);
     expect((await api('/bingo18/conflicts/12/resolve', { body: { keep: 'official' } })).status).toBe(422);
+  });
+
+  it('Bộ thu Windows: chỉ token bộ thu được nạp; nạp trang, khoá dự báo, báo tạm dừng khi bị từ chối', async () => {
+    await seedHistory();
+    await env.DB.prepare("UPDATE app_settings SET value_json = '{\"enabled\":true}' WHERE key = 'bingo18_source_official'").run();
+    const ingest = (body: unknown, token: string | null = INGEST) => api('/bingo18/ingest', { body, token });
+    // Mã kỳ chưa có trong hệ thống (0199933 → 0199938).
+    const html = `<html>${VIETLOTT_BINGO_TABLE.replace(/01988(3[0-9])/g, '01999$1')}</html>`;
+    // Mặc định máy chủ không tự đọc vietlott.vn.
+    expect((await maybeScrape(actor, vn('2026-12-01', '08:31:00'), 'cron', page())).code).toBe('collector');
+    // Sai token, token quản trị, token người xem: đều 401.
+    expect((await ingest({ http_status: 200, html }, null)).status).toBe(401);
+    expect((await ingest({ http_status: 200, html }, 'x'.repeat(40))).status).toBe(401);
+    expect((await ingest({ http_status: 200, html }, ADMIN)).status).toBe(401);
+    expect((await ingest({ http_status: 200, html }, VIEWER)).status).toBe(401);
+    // Token bộ thu không dùng được cho API khác.
+    expect((await api('/bingo18/forecast', { token: INGEST })).status).toBe(401);
+    expect((await ingest({ http_status: 200 })).status).toBe(422);
+
+    const r1 = await ingest({ http_status: 200, html, fetched_at: new Date().toISOString() });
+    expect(r1.status).toBe(200);
+    expect(r1.body.data).toMatchObject({ status: 'ok', latestCode: '0199938', pause: false, fresh: true, inserted: 6 });
+    expect(r1.body.data.advance.locked).toBe('0199939');
+    const r2 = await ingest({ http_status: 200, html });
+    expect(r2.body.data).toMatchObject({ status: 'no_new', fresh: false });
+    const r3 = await ingest({ http_status: 403, html: '' });
+    expect(r3.body.data).toMatchObject({ status: 'blocked', pause: true });
+    const r4 = await ingest({ http_status: null, html: '', error: 'ETIMEDOUT' });
+    expect(r4.body.data.status).toBe('network_error');
+    const h = await env.DB.prepare("SELECT source, status FROM bingo18_source_health WHERE source LIKE '%bộ thu%' ORDER BY id").all<{ source: string; status: string }>();
+    expect(h.results.map((x) => x.status)).toEqual(['ok', 'no_new', 'blocked', 'network_error']);
+    const fc = await api('/bingo18/forecast', { token: VIEWER });
+    expect(fc.body.data.data.collector).toMatchObject({ status: 'network_error' });
+    expect(fc.body.data.data.source.cloud).toBe(false);
   });
 });

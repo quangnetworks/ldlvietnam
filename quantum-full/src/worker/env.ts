@@ -13,4 +13,6 @@ export interface Env {
   ADMIN_TOKEN_SHA256?: string;
   /** Secret tuỳ chọn: token chỉ đọc. */
   VIEWER_TOKEN?: string;
+  /** SHA-256 (hex) của token bộ thu Bingo18: chỉ có quyền POST /bingo18/ingest. Công khai được trong cấu hình. */
+  BINGO_INGEST_TOKEN_SHA256?: string;
 }

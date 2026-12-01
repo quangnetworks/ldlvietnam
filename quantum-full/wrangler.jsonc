@@ -39,7 +39,10 @@
     "ALLOW_DEV_AUTH": "false",
     // SHA-256 của admin token (KHÔNG phải token). Token 256-bit ngẫu nhiên ⇒ không thể dò ngược từ hash.
     // Đổi token: tạo chuỗi mới (openssl rand -hex 32), thay hash này bằng sha256 của chuỗi mới và deploy lại.
-    "ADMIN_TOKEN_SHA256": "19b49d805f109e1ba8683ab71efbdfa2d5fc8f2995f71c46b66806421c35173f"
+    "ADMIN_TOKEN_SHA256": "19b49d805f109e1ba8683ab71efbdfa2d5fc8f2995f71c46b66806421c35173f",
+    // SHA-256 của token bộ thu Bingo18 trên máy Windows (token chỉ lưu ở %LOCALAPPDATA%\QuantumFull\bingo-collector.json).
+    // Token này CHỈ gọi được POST /api/v1/bingo18/ingest. Đổi token: xoá tệp cấu hình, chạy lại "setup", thay hash.
+    "BINGO_INGEST_TOKEN_SHA256": "fe55ec5d90063bd87be7139a8c03c4a2d3d04ee52aaa7418b7baa67702d5bb4c"
   },
   // Secrets (đặt bằng `wrangler secret put`): ADMIN_TOKEN, VIEWER_TOKEN (tuỳ chọn)
   // Mỗi phút: pipeline Bingo18 (đọc trang kết quả công khai vietlott.vn tối đa 2 lần mỗi kỳ, chấm và khoá dự báo).

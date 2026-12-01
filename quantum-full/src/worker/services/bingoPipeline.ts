@@ -15,7 +15,10 @@ import { auditStatement, type ActorCtx } from '../lib/audit';
 import { sha256Hex } from '../lib/hash';
 import { getSetting } from '../db/settings';
 import type { Fetcher } from './sync';
-import { OFFICIAL_SOURCE_NAME, fetchOfficialBingo, ingestOfficialRows, type FetchStatus } from './vietlottBingo';
+import { OFFICIAL_SOURCE_NAME, classifyResponse, fetchOfficialBingo, ingestOfficialRows, type FetchStatus } from './vietlottBingo';
+
+/** Tên nguồn trong nhật ký khi kết quả do bộ thu trên máy Windows gửi lên. */
+export const COLLECTOR_SOURCE = 'vietlott.vn qua bộ thu Windows';
 
 export const SCRAPE_WINDOW = { fromSec: 110, toSec: 335, retryGapSec: 170, maxPerDraw: 2, pauseMinutes: 60, manualGapSec: 60 } as const;
 const TAIL_ROWS = 20_000;
@@ -82,7 +85,7 @@ const secondsBetween = (a: string, b: string) => (new Date(b).getTime() - new Da
 
 export interface ScrapeOutcome {
   ran: boolean;
-  code?: 'disabled' | 'paused' | 'too_soon' | 'off_window';
+  code?: 'disabled' | 'paused' | 'too_soon' | 'off_window' | 'collector';
   reason: string;
   status?: FetchStatus;
   inserted?: number;
@@ -94,8 +97,10 @@ export interface ScrapeOutcome {
 /** Bước 1: đọc nguồn A nếu đúng nhịp (cron) hoặc theo yêu cầu quản trị (manual, ≥ 60 giây giữa hai lần). */
 export async function maybeScrape(actor: ActorCtx, now: string, trigger: 'cron' | 'manual', fetcher?: Fetcher): Promise<ScrapeOutcome> {
   const db = actor.db;
-  const setting = await getSetting<{ enabled: boolean }>(db, 'bingo18_source_official', { enabled: true });
+  const setting = await getSetting<{ enabled: boolean; cloud?: boolean }>(db, 'bingo18_source_official', { enabled: true });
   if (!setting.enabled) return { ran: false, code: 'disabled', reason: 'Nguồn vietlott.vn đang tắt trong cài đặt.' };
+  // vietlott.vn từ chối máy chủ Cloudflare ⇒ mặc định chỉ đọc qua bộ thu trên máy Windows (POST /bingo18/ingest).
+  if (!setting.cloud) return { ran: false, code: 'collector', reason: 'Kết quả đến từ bộ thu trên máy Windows; máy chủ không tự đọc vietlott.vn.' };
   const st = { ...emptyScrape(), ...((await loadState<ScrapeState>(db, 'scrape')) ?? {}) };
   if (st.pausedUntil && st.pausedUntil > now) return { ran: false, code: 'paused', reason: `Nguồn tạm dừng đến ${st.pausedUntil} sau khi bị từ chối hoặc đổi cấu trúc.` };
   const sched = bingoSchedule(now);
@@ -311,3 +316,61 @@ export async function runBingoPipeline(actor: ActorCtx, opts: { trigger: 'cron' 
   return out;
 }
 
+
+export interface CollectorPayload {
+  httpStatus: number | null;
+  html: string;
+  error?: string | null;
+  fetchedAt?: string | null;
+}
+
+export interface CollectorOutcome {
+  status: FetchStatus | 'no_new';
+  message: string;
+  rows: number;
+  inserted: number;
+  verified: number;
+  conflicts: number;
+  latestCode: string | null;
+  /** Có kỳ mới hơn kỳ lớn nhất trước đó (bộ thu dừng đọc kỳ này). */
+  fresh: boolean;
+  /** Bộ thu nên tạm dừng (bị từ chối / trang đổi cấu trúc). */
+  pause: boolean;
+  advance: AdvanceOutcome | null;
+}
+
+/** Nạp trang kết quả do bộ thu Windows gửi lên: đọc bằng cùng bộ phân tích, ghi nhật ký nguồn, rồi chấm và khoá dự báo. */
+export async function ingestFromCollector(actor: ActorCtx, p: CollectorPayload, now: string): Promise<CollectorOutcome> {
+  const db = actor.db;
+  const f = p.httpStatus == null ? { status: 'network_error' as const, httpStatus: null, rows: [], message: `Bộ thu không kết nối được vietlott.vn: ${p.error ?? 'không rõ lỗi'}` } : classifyResponse(p.httpStatus, p.html);
+  const before = await db.prepare("SELECT MAX(draw_code) AS m FROM bingo18_draws WHERE verification_status != 'rejected'").first<{ m: string | null }>();
+  let ing = { inserted: 0, verified: 0, conflicts: 0, latestCode: null as string | null };
+  let status: FetchStatus | 'no_new' = f.status;
+  let message = f.message;
+  if (f.status === 'ok') {
+    ing = await ingestOfficialRows(actor, f.rows, now);
+    if (!ing.inserted && !ing.verified) status = 'no_new';
+    if (ing.conflicts) message += ` ${ing.conflicts} kỳ khác số với dữ liệu đã lưu: chờ xử lý xung đột.`;
+  }
+  await db
+    .prepare('INSERT INTO bingo18_source_health (checked_at, source, trigger_kind, status, http_status, rows_read, new_rows, verified_rows, conflicts, latest_code, message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(now, COLLECTOR_SOURCE, 'cron', status, f.httpStatus, f.rows.length, ing.inserted, ing.verified, ing.conflicts, ing.latestCode, message)
+    .run();
+  let advance: AdvanceOutcome | null = null;
+  if (ing.inserted && (await acquireLease(db, now))) {
+    try {
+      advance = await advanceForecasts(actor, now);
+    } finally {
+      await releaseLease(db, now);
+    }
+  }
+  return {
+    status,
+    message,
+    rows: f.rows.length,
+    ...ing,
+    fresh: f.status === 'ok' && ing.latestCode != null && (before?.m == null || ing.latestCode > before.m),
+    pause: f.status === 'blocked' || f.status === 'structure_changed',
+    advance,
+  };
+}

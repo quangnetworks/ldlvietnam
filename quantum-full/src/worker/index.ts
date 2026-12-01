@@ -23,6 +23,7 @@ import { bingoLiveRoutes } from './routes/bingoLive';
 import { statisticsRoutes } from './routes/statistics';
 import { systemRoutes } from './routes/system';
 import { bingoForecastRoutes } from './routes/bingoForecast';
+import { bingoIngestHandler } from './routes/bingoIngest';
 import { syncAll } from './services/sync';
 import { runBingoPipeline } from './services/bingoPipeline';
 
@@ -58,6 +59,9 @@ export function createApp(options: { authenticate?: ReturnType<typeof authentica
     }
     return c.json({ status: db === 'ok' ? 'ok' : 'degraded', version: APP_VERSION, db, ...data, time: new Date().toISOString() }, db === 'ok' ? 200 : 503);
   });
+
+  // Bộ thu Bingo18 trên máy Windows: xác thực riêng bằng token bộ thu (quyền tối thiểu), đặt trước xác thực chung.
+  api.post('/bingo18/ingest', rateLimit(1, 30), bingoIngestHandler);
 
   api.use('*', options.authenticate ?? authenticate());
   api.use('*', rateLimit(1));

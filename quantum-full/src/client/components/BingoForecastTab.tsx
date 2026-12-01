@@ -140,7 +140,7 @@ function SourceCard({ isAdmin, enabled, onChanged }: { isAdmin: boolean; enabled
   return (
     <Card
       title="Nguồn dữ liệu"
-      subtitle="Đọc trang kết quả công khai vietlott.vn tối đa 2 lần mỗi kỳ (phút 2 và phút 5 sau giờ quay, vì trang lưu đệm vài phút). Bị từ chối hoặc trang đổi cấu trúc thì tự dừng 1 giờ, không thử vượt chặn. Nguồn mở bù dữ liệu mỗi giờ."
+      subtitle="vietlott.vn từ chối máy chủ Cloudflare, nên bộ thu trên máy Windows của bạn đọc trang kết quả công khai ở phút 2 và phút 5 sau mỗi kỳ (tối đa 2 lần) rồi gửi lên. Bị từ chối thì tự dừng 1 giờ, không thử vượt chặn. Nguồn mở bù dữ liệu mỗi giờ."
       actions={isAdmin && <Button onClick={toggle}>{enabled ? 'Tắt nguồn vietlott.vn' : 'Bật nguồn vietlott.vn'}</Button>}
     >
       {!q.data ? (
@@ -169,11 +169,11 @@ function SourceCard({ isAdmin, enabled, onChanged }: { isAdmin: boolean; enabled
               ))}
             </Table>
           )}
-          <Table head={['Lúc', 'Cách gọi', 'Trạng thái', 'HTTP', 'Kỳ đọc / mới / xác minh', 'Ghi chú']}>
+          <Table head={['Lúc', 'Nguồn', 'Trạng thái', 'HTTP', 'Kỳ đọc / mới / xác minh', 'Ghi chú']}>
             {q.data.events.map((e: any) => (
               <tr key={e.id}>
                 <Td className="measured">{dateTime(e.checked_at)}</Td>
-                <Td>{e.trigger_kind === 'cron' ? 'Tự động' : 'Thủ công'}</Td>
+                <Td>{e.source.includes('bộ thu') ? 'Bộ thu Windows' : e.trigger_kind === 'cron' ? 'Máy chủ, tự động' : 'Máy chủ, thủ công'}</Td>
                 <Td>
                   <Badge tone={SOURCE_STATUS[e.status]?.tone ?? 'default'}>{SOURCE_STATUS[e.status]?.label ?? e.status}</Badge>
                 </Td>
@@ -262,13 +262,18 @@ export function BingoForecastTab() {
         }
       />
 
+      {src.enabled && !src.cloud && d.schedule.lastDrawAt && d.schedule.nextDrawAt && (!d.data.collector || d.data.collector.minutesAgo > 15) && (
+        <Notice tone="warn">
+          {d.data.collector ? `Bộ thu Windows chưa gửi dữ liệu từ ${dateTime(d.data.collector.lastAt)}.` : 'Chưa nhận được dữ liệu nào từ bộ thu Windows.'} Kiểm tra máy tính đã bật và bộ thu đang chạy (node scripts/bingo-collector.mjs status). Trong lúc đó kết quả đến từ nguồn mở mỗi giờ và nhập tay.
+        </Notice>
+      )}
       {!src.enabled && <Notice tone="warn">Nguồn vietlott.vn đang tắt: kết quả chỉ đến từ nguồn mở (mỗi giờ) và nhập tay.</Notice>}
       {src.pausedUntil && <Notice tone="bad">Nguồn vietlott.vn tạm dừng đến {dateTime(src.pausedUntil)}: {src.lastMessage}</Notice>}
       {d.data.openConflicts > 0 && <Notice tone="warn">{d.data.openConflicts} kỳ có số khác nhau giữa vietlott.vn và dữ liệu đã lưu; xem mục Nguồn dữ liệu.</Notice>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Kỳ mới nhất trong hệ thống" value={last ? `#${last.code}` : '—'} hint={last ? `${last.result.join('  ')}${last.drawAt ? `, quay ${last.drawAt}` : ''}, ${last.verified ? 'đã xác minh' : 'chưa xác minh'}` : 'Chưa có dữ liệu'} />
-        <Kpi label="Lần đọc nguồn gần nhất" value={chk ? timeOnly(chk.checked_at) : '—'} tone={chk ? (SOURCE_STATUS[chk.status]?.tone === 'bad' ? 'bad' : 'default') : 'default'} hint={chk ? (SOURCE_STATUS[chk.status]?.label ?? chk.status) : 'Chưa đọc lần nào'} />
+        <Kpi label="Bộ thu Windows gửi gần nhất" value={d.data.collector ? timeOnly(d.data.collector.lastAt) : '—'} tone={d.data.collector && SOURCE_STATUS[d.data.collector.status]?.tone === 'bad' ? 'bad' : 'default'} hint={d.data.collector ? (SOURCE_STATUS[d.data.collector.status]?.label ?? d.data.collector.status) : chk ? `Máy chủ đọc lúc ${timeOnly(chk.checked_at)}: ${SOURCE_STATUS[chk.status]?.label ?? chk.status}` : 'Chưa nhận dữ liệu'} />
         <Kpi label="Kỳ đã chấm" value={num(d.counts.scored)} hint={`${num(d.counts.voided)} kỳ không chấm vì khoá muộn`} />
         <Kpi label="Lịch sử dùng để học" value={num(d.counts.history)} hint={d.model ? `Dựng lại ${dateTime(d.model.rebuiltAt)}, nửa chu kỳ tự chỉnh ${num(d.model.tunedHalfLife)}` : undefined} />
       </div>
