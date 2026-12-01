@@ -22,7 +22,9 @@ import { xsktRoutes } from './routes/xskt';
 import { bingoLiveRoutes } from './routes/bingoLive';
 import { statisticsRoutes } from './routes/statistics';
 import { systemRoutes } from './routes/system';
+import { bingoForecastRoutes } from './routes/bingoForecast';
 import { syncAll } from './services/sync';
+import { runBingoPipeline } from './services/bingoPipeline';
 
 export const APP_VERSION = '1.0.0';
 
@@ -61,7 +63,7 @@ export function createApp(options: { authenticate?: ReturnType<typeof authentica
   api.use('*', rateLimit(1));
   api.use('*', writeRequiresAdmin);
 
-  for (const r of [systemRoutes, drawRoutes, statisticsRoutes, generatorRoutes, portfolioRoutes, modelRoutes, backtestRoutes, capitalRoutes, auditRoutes, dashboardRoutes, decisionRoutes, bingoRoutes, predictabilityRoutes, xsktRoutes, bingoLiveRoutes]) api.route('/', r);
+  for (const r of [systemRoutes, drawRoutes, statisticsRoutes, generatorRoutes, portfolioRoutes, modelRoutes, backtestRoutes, capitalRoutes, auditRoutes, dashboardRoutes, decisionRoutes, bingoRoutes, predictabilityRoutes, xsktRoutes, bingoLiveRoutes, bingoForecastRoutes]) api.route('/', r);
 
   api.notFound((c) => c.json({ error: { code: 'not_found', message: 'Endpoint không tồn tại' } }, 404));
   api.onError((err, c) => {
@@ -83,8 +85,17 @@ const app = createApp();
 
 export default {
   fetch: app.fetch,
-  /** Cron Trigger: đồng bộ kết quả từ nguồn dữ liệu mở (nếu bật auto_sync_enabled). */
+  /**
+   * Cron Trigger mỗi phút: pipeline Bingo18 (đọc nguồn chính thức đúng nhịp, chấm, khoá dự báo).
+   * Phút 05 mỗi giờ: đồng bộ nguồn dữ liệu mở trước (nếu bật auto_sync_enabled), rồi mới chạy pipeline.
+   */
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(syncAll({ db: env.DB, actorId: 'system:cron', actorRole: 'system', requestId: `cron:${event.scheduledTime}`, ip: null }));
+    const actor = { db: env.DB, actorId: 'system:cron', actorRole: 'system', requestId: `cron:${event.scheduledTime}`, ip: null };
+    const hourly = new Date(event.scheduledTime).getUTCMinutes() === 5;
+    ctx.waitUntil(
+      (hourly ? syncAll(actor).then(() => undefined) : Promise.resolve())
+        .then(() => runBingoPipeline(actor, { trigger: 'cron' }))
+        .then(() => undefined),
+    );
   },
 } satisfies ExportedHandler<AppEnv['Bindings']>;

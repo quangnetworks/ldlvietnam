@@ -21,7 +21,7 @@ function pastSlots(lastDrawAt: string | null, startedAt: string): string[] {
   const [h, m] = lastDrawAt.split(':').map(Number);
   // Từ kỳ ngay trước lúc mở phiên (giờ Việt Nam) đến kỳ vừa quay.
   const st = new Date(new Date(startedAt).getTime() + 7 * 3600_000);
-  const from = Math.max(6 * 60, st.getUTCHours() * 60 + st.getUTCMinutes() - 6);
+  const from = Math.max(6 * 60 + 5, st.getUTCHours() * 60 + st.getUTCMinutes() - 6);
   const out: string[] = [];
   for (let t = h * 60 + m; t >= from && out.length < 160; t -= 6) out.push(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`);
   return out;
@@ -84,11 +84,16 @@ function StartForm({ defaults, onStarted }: { defaults: any; onStarted: () => vo
   );
 }
 
-function RoundForm({ session, lastDrawAt, recorded, onSaved }: { session: any; lastDrawAt: string | null; recorded: Set<string>; onSaved: () => void }) {
+function RoundForm({ session, lastDrawAt, recorded, known, onSaved }: { session: any; lastDrawAt: string | null; recorded: Set<string>; known: Map<string, number[]>; onSaved: () => void }) {
   const toast = useToast();
   const slots = useMemo(() => pastSlots(lastDrawAt, session.startedAt).filter((s) => !recorded.has(s)), [lastDrawAt, session.startedAt, recorded]);
   const [f, setF] = useState({ drawAt: slots[0] ?? '', played: true, stake: String(session.baseUnits * 10000), d: ['', '', ''], prize: '' });
   useEffect(() => setF((x) => ({ ...x, drawAt: slots.includes(x.drawAt) ? x.drawAt : (slots[0] ?? '') })), [slots]);
+  // Kỳ đã có kết quả trong hệ thống (đọc từ vietlott.vn hoặc nguồn mở) ⇒ tự điền 3 số; vẫn sửa được trước khi ghi.
+  const auto = known.get(f.drawAt);
+  useEffect(() => {
+    if (auto) setF((x) => ({ ...x, d: auto.map(String) }));
+  }, [f.drawAt, auto?.join('')]);
   const [busy, setBusy] = useState(false);
   const hasDice = f.d.every((x) => x !== '');
   const save = async () => {
@@ -133,7 +138,7 @@ function RoundForm({ session, lastDrawAt, recorded, onSaved }: { session: any; l
       <Field label="Tiền chơi (đ)">
         <Input inputMode="numeric" disabled={!f.played} value={f.stake} onChange={(e) => setF({ ...f, stake: e.target.value })} />
       </Field>
-      <Field label="Kết quả 3 số (từ tin nhắn Vietlott)">
+      <Field label={auto ? 'Kết quả 3 số (tự điền từ dữ liệu đã có)' : 'Kết quả 3 số (từ tin nhắn Vietlott)'}>
         <div className="flex gap-1.5">
           {[0, 1, 2].map((i) => (
             <Select key={i} aria-label={`Số kết quả thứ ${i + 1}`} disabled={!f.played} value={f.d[i]} onChange={(e) => setF({ ...f, d: f.d.map((x, j) => (j === i ? e.target.value : x)) })} className="measured">
@@ -214,11 +219,12 @@ export function BingoLiveTab() {
   const s = d.session;
   const open = s && s.status === 'open';
   const recorded = new Set<string>(d.rounds.map((r: any) => r.drawAt));
+  const known = new Map<string, number[]>((d.todayResults ?? []).filter((r: any) => r.drawAt).map((r: any) => [r.drawAt, r.result]));
   let cum = 0;
   return (
     <div className="space-y-5">
       <Notice tone="info">
-        Kết quả Bingo18 không tự về theo từng kỳ: nguồn dữ liệu mở chỉ cập nhật lúc 07:00 và 19:00, còn vietlott.vn chặn truy cập tự động. Phương án mỗi kỳ không cần kết quả quay (đoán số không có tác dụng): nó dựa trên lãi/lỗ bạn ghi và các quy tắc dừng. Nhập 3 số từ tin nhắn Vietlott SMS sau mỗi kỳ.
+        Hệ thống đọc trang kết quả công khai của vietlott.vn khoảng 1 đến 3 phút sau mỗi kỳ; kỳ nào đã có kết quả thì form ghi kỳ tự điền 3 số. Nếu nguồn bị chặn hoặc chậm, nhập 3 số từ tin nhắn Vietlott SMS. Phương án mỗi kỳ không dựa vào đoán số: nó dựa trên lãi/lỗ bạn ghi và các quy tắc dừng.
       </Notice>
       {!open && <StartForm defaults={d.defaults} onStarted={() => setTick((x) => x + 1)} />}
       {open && d.plan && (
@@ -252,7 +258,7 @@ export function BingoLiveTab() {
             <Kpi label="Thời gian còn" value={`${num(d.plan.minutesLeft)} phút`} hint={`Mở lúc ${dateTime(s.startedAt)}`} />
           </div>
           <Card title="Ghi kết quả kỳ vừa quay" subtitle="Chọn 3 số kết quả, app tự tính tiền thưởng theo cửa cược của phiên và ghi vào sổ quỹ.">
-            <RoundForm session={s} lastDrawAt={d.schedule.lastDrawAt} recorded={recorded} onSaved={() => setTick((x) => x + 1)} />
+            <RoundForm session={s} lastDrawAt={d.schedule.lastDrawAt} recorded={recorded} known={known} onSaved={() => setTick((x) => x + 1)} />
           </Card>
         </>
       )}

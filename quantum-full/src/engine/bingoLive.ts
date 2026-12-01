@@ -3,7 +3,9 @@
  *
  * Phương án cho kỳ kế tiếp KHÔNG dựa vào dự đoán kết quả (đã chứng minh vô ích) mà chỉ dựa vào
  * lãi/lỗ thực tế của phiên và các quy tắc dừng cứng:
- *  - còn kỳ mở bán hôm nay (06:00 đến 21:48, mỗi 6 phút, ngừng bán 1 phút trước giờ quay);
+ *  - còn kỳ mở bán hôm nay (kỳ quay 06:05 đến 21:53, mỗi 6 phút, ngừng bán 1 phút trước giờ quay);
+ *    vietlott.vn: phát hành từ 06:00, kết thúc chậm nhất 21:53, 6 phút/kỳ; dữ liệu có đúng 159 kỳ/ngày
+ *    ⇒ chỉ lịch 06:05 + 6k (k = 0…158) khớp cả hai;
  *  - lượt kế tiếp không làm tổng lỗ của phiên vượt lỗ tối đa;
  *  - tổng chi Bingo18 trong ngày (sổ quỹ) không vượt hạn mức ngày;
  *  - chưa đạt chốt lời; chưa hết thời gian phiên.
@@ -11,7 +13,7 @@
  */
 import { BINGO_STAKE, analyzeBet, betLabel, payout, validateBet, type BingoBet, type BingoResult } from './bingo18';
 
-export const BINGO_FIRST_DRAW = 6 * 60; // 06:00
+export const BINGO_FIRST_DRAW = 6 * 60 + 5; // 06:05
 export const BINGO_LAST_DRAW = 21 * 60 + 53; // 21:53
 export const BINGO_INTERVAL = 6;
 /** Ngừng bán trước giờ quay (phút). */
@@ -55,6 +57,26 @@ export function bingoSchedule(nowIso: string): BingoSchedule {
     remaining,
     perDay,
   };
+}
+
+export const BINGO_PER_DAY = Math.floor((BINGO_LAST_DRAW - BINGO_FIRST_DRAW) / BINGO_INTERVAL) + 1;
+
+/**
+ * Mã kỳ đầu tiên của ngày `date`, suy từ một ngày ĐỦ 159 kỳ gần nhất (mã kỳ liên tiếp, số kỳ mỗi ngày cố định).
+ * Trả null nếu không suy được chắc chắn.
+ */
+export function firstCodeOfDay(date: string, anchor: { date: string; firstCode: number } | null): number | null {
+  if (!anchor) return null;
+  const days = Math.round((Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) - Date.UTC(+anchor.date.slice(0, 4), +anchor.date.slice(5, 7) - 1, +anchor.date.slice(8, 10))) / 86_400_000);
+  if (days < 0 || days > 14) return null;
+  return anchor.firstCode + days * BINGO_PER_DAY;
+}
+
+/** Giờ quay (HH:MM) của mã kỳ khi biết mã kỳ đầu ngày. */
+export function drawTimeOf(code: string | number, firstCode: number | null): string | null {
+  if (firstCode == null) return null;
+  const i = Number(code) - firstCode;
+  return i >= 0 && i < BINGO_PER_DAY ? hhmm(BINGO_FIRST_DRAW + i * BINGO_INTERVAL) : null;
 }
 
 /** Giờ quay hợp lệ theo lịch (HH:MM). */
@@ -126,7 +148,7 @@ export function livePlan(cfg: LiveConfig, rounds: LiveRound[], ctx: { now: strin
   const base = { stake: 0, betLabel: label, net, staked, prizes, played, wins, minutesElapsed, minutesLeft, lossRoomLeft, dailyRoomLeft, expectedNetPerRound, schedule };
   const summary = `Phiên: đã chơi ${played} kỳ, thắng ${wins}, lãi/lỗ ${net >= 0 ? '+' : ''}${vnd(net)}.`;
   const stop = (headline: string, why: string): LivePlan => ({ ...base, action: 'stop', headline, reasons: [why, summary, 'Dừng là quyết định đúng: kỳ vọng mỗi lượt luôn âm, chơi thêm chỉ làm khoản lỗ trung bình lớn hơn.'] });
-  if (!schedule.nextDrawAt) return stop('DỪNG: HẾT KỲ QUAY HÔM NAY', 'Kỳ cuối lúc 21:48 đã ngừng bán.');
+  if (!schedule.nextDrawAt) return stop('DỪNG: HẾT KỲ QUAY HÔM NAY', 'Kỳ cuối lúc 21:53 đã ngừng bán.');
   if (cfg.takeProfit != null && net >= cfg.takeProfit) return stop('DỪNG: ĐÃ ĐẠT CHỐT LỜI, GIỮ LẠI PHẦN LÃI', `Lãi ${vnd(net)} đã đạt mức chốt ${vnd(cfg.takeProfit)}.`);
   if (stake > lossRoomLeft) return stop('DỪNG: CHẠM LỖ TỐI ĐA CỦA PHIÊN', `Lỗ tối đa ${vnd(cfg.budget)}; chỉ còn ${vnd(Math.max(0, lossRoomLeft))}, không đủ cho một lượt ${vnd(stake)}.`);
   if (stake > dailyRoomLeft) return stop('DỪNG: HẾT HẠN MỨC CHI BINGO18 HÔM NAY', `Đã chi ${vnd(ctx.spentToday)} trên hạn mức ${vnd(ctx.dailyLimit)}.`);

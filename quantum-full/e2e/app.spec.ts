@@ -213,9 +213,20 @@ test('Bingo18: phiên trực tiếp mở được và chốt phương án cho k�
   await login(page);
   await page.goto('/bingo18');
   await page.getByRole('tab', { name: 'Phiên trực tiếp' }).click();
-  await expect(page.getByText('Kết quả Bingo18 không tự về theo từng kỳ')).toBeVisible();
+  await expect(page.getByText('Hệ thống đọc trang kết quả công khai của vietlott.vn')).toBeVisible();
   await page.getByRole('button', { name: 'Mở phiên' }).click();
   await expect(page.getByRole('heading', { level: 2, name: /^(KỲ \d{2}:\d{2}: CHƠI|DỪNG)/ })).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Kết thúc phiên' }).click();
   await expect(page.getByText('Đã kết thúc phiên')).toBeVisible();
+});
+
+test('Bingo18: tab Dự báo hiện xác suất lý thuyết, xếp hạng mô hình và nguồn dữ liệu', async ({ page }) => {
+  await login(page);
+  await page.goto('/bingo18');
+  await page.getByRole('tab', { name: 'Dự báo', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 2, name: /XÁC SUẤT LÝ THUYẾT|ĐANG THẮNG LÝ THUYẾT/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Bảng xếp hạng mô hình' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '37,50%' }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Giám sát RNG' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nguồn dữ liệu', exact: true })).toBeVisible();
 });

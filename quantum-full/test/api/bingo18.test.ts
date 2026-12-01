@@ -100,11 +100,12 @@ describe('Bingo18 — đồng bộ theo HTTP Range', () => {
     expect((await api('/games/bingo18/probability')).status).toBe(422); // engine riêng
   });
 
-  it('Lịch quay 6 phút từ 06:00 đến 21:53', () => {
-    // 06:00 + 6 phút × k ≤ 21:53 ⇒ 159 kỳ/ngày (khớp dữ liệu thực tế: 617 ngày có đúng 159 kỳ).
-    expect(bingoDrawsRemaining('2026-11-19T22:00:00Z')).toMatchObject({ remaining: 159, perDay: 159, nextAt: '06:00' }); // 05:00 VN
-    expect(bingoDrawsRemaining('2026-11-20T14:40:00Z')).toMatchObject({ remaining: 2, nextAt: '21:42' }); // 21:40 VN
-    expect(bingoDrawsRemaining('2026-11-20T14:50:00Z').remaining).toBe(0);
+  it('Lịch quay 6 phút, kỳ quay 06:05 đến 21:53', () => {
+    // 06:05 + 6 phút × k ≤ 21:53 ⇒ 159 kỳ/ngày (khớp dữ liệu thực tế: các ngày có đúng 159 kỳ; vietlott.vn: kết thúc chậm nhất 21:53).
+    expect(bingoDrawsRemaining('2026-11-19T22:00:00Z')).toMatchObject({ remaining: 159, perDay: 159, nextAt: '06:05' }); // 05:00 VN
+    expect(bingoDrawsRemaining('2026-11-20T14:40:00Z')).toMatchObject({ remaining: 2, nextAt: '21:47' }); // 21:40 VN
+    expect(bingoDrawsRemaining('2026-11-20T14:50:00Z')).toMatchObject({ remaining: 1, nextAt: '21:53' }); // 21:50 VN
+    expect(bingoDrawsRemaining('2026-11-20T14:52:30Z').remaining).toBe(0);
   });
 });
 
