@@ -94,6 +94,13 @@ Ngân sách: `ticket_count × giá vé ≤ budget ≤ …` và `≤ budget_per_d
 | POST | `/bingo18/live/start` | `{ bet, base_units, budget?, take_profit?, max_minutes? }`; một phiên mở tại một thời điểm; lỗ tối đa mặc định = hạn mức Bingo18/ngày |
 | POST | `/bingo18/live/:id/round` | `{ draw_at: "HH:MM", played, stake?, result?: [a,b,c] \| prize? }`; tự tính thưởng từ 3 số, ghi sổ quỹ thực tế ngay; mỗi kỳ ghi một lần, không sửa/xoá |
 | POST | `/bingo18/live/:id/close` | `{ reason? }` kết thúc phiên |
+| GET | `/bingo18/forecast` | Dự báo đã khoá cho kỳ kế tiếp (mã kỳ lớn nhất + 1), 4 thị trường (lý thuyết, đang hiển thị, mô hình dẫn đầu, tần suất 500 kỳ), bảng xếp hạng (điểm ln(p mô hình/p lý thuyết), bằng chứng ln E, tiến độ tới ngưỡng), hiệu chỉnh, trạng thái nguồn |
+| GET | `/bingo18/forecast/rng` | Giám sát RNG trên 500 và 5.000 kỳ (chi-square, runs, tự tương quan, CUSUM; q-value FDR) và số mã kỳ thiếu |
+| GET | `/bingo18/forecast/history` | Dự báo đã khoá kèm kết quả và điểm (phân trang) |
+| GET | `/bingo18/source-health` | Nhật ký đọc nguồn vietlott.vn (phân trang) và xung đột đang mở |
+| POST | `/bingo18/fetch-now` | Quản trị: chạy pipeline ngay (đọc nguồn, chấm, khoá); giãn cách ≥ 60 giây (429), tôn trọng trạng thái tạm dừng/tắt |
+| PUT | `/bingo18/source-settings` | Quản trị: `{ enabled }` bật/tắt đọc trang kết quả công khai vietlott.vn (ghi audit) |
+| POST | `/bingo18/conflicts/:code/resolve` | Quản trị: `{ keep: "official" | "existing" }` xử lý kỳ khác số giữa vietlott.vn và dữ liệu đã lưu |
 | GET | `/bingo18/strategy?bet_type=&bet_value=&base_units=&budget=&take_profit=&rounds=&sessions=&seed=` | Chiến thuật kiểm soát lỗ: chứng minh không tổ hợp cược nào lãi chắc chắn (cận trên = kỳ vọng cửa tốt nhất, cận dưới = tổ hợp phòng thủ tốt nhất trên 216 kết quả) và so sánh cược đều / gấp thếp / Paroli với cùng quy tắc dừng (lỗ tối đa = ngân sách, mặc định hạn mức Bingo18/ngày). Chỉ tính toán |
 | GET | `/bingo18/rules` | Cơ cấu giải, xác suất chính xác, kỳ vọng & hoàn trả từng cách chơi |
 | GET | `/bingo18/draws?date=&status=` | Kết quả (phân trang) |

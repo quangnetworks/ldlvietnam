@@ -5,6 +5,7 @@ import { BINGO_STAKE, betLabel, validateBet, type BingoBet, type BingoResult } f
 import { bingoSchedule, isBingoDrawTime, livePlan, prizeFor, type LiveConfig, type LiveRound } from '../../engine/bingoLive';
 import { vnClock } from '../../engine/decision';
 import { getAnyGame } from '../db/games';
+import { dayResults } from '../db/bingoTime';
 import { getSetting } from '../db/settings';
 import { auditStatement } from '../lib/audit';
 import { ApiError, conflict, notFound, nowIso, parseId, parseJson } from '../lib/http';
@@ -45,9 +46,9 @@ async function snapshot(c: Context<AppEnv>, s: SessionRow | null) {
   const db = c.env.DB;
   const now = nowIso();
   const date = vnClock(now).date;
-  const [dailyLimit, sessionMinutes, spent] = await Promise.all([getSetting<number>(db, 'bingo18_daily_limit', 50000), getSetting<number>(db, 'bingo18_session_minutes', 30), spentToday(db, date)]);
+  const [dailyLimit, sessionMinutes, spent, todayResults] = await Promise.all([getSetting<number>(db, 'bingo18_daily_limit', 50000), getSetting<number>(db, 'bingo18_session_minutes', 30), spentToday(db, date), dayResults(db, date, 40)]);
   const defaults = { dailyLimit, sessionMinutes, spentToday: spent };
-  if (!s) return { session: null, plan: null, rounds: [], schedule: bingoSchedule(now), defaults, serverNow: now };
+  if (!s) return { session: null, plan: null, rounds: [], schedule: bingoSchedule(now), defaults, todayResults, serverNow: now };
   const rounds = await loadRounds(db, s.id);
   const cfg = configOf(s);
   const plan = s.status === 'open' ? livePlan(cfg, rounds, { now, spentToday: spent, dailyLimit }) : null;
@@ -57,6 +58,7 @@ async function snapshot(c: Context<AppEnv>, s: SessionRow | null) {
     rounds,
     schedule: bingoSchedule(now),
     defaults,
+    todayResults,
     serverNow: now,
   };
 }
@@ -115,7 +117,7 @@ bingoLiveRoutes.post('/bingo18/live/:id/round', async (c) => {
   const s = await db.prepare('SELECT * FROM bingo18_sessions WHERE id = ?').bind(id).first<SessionRow>();
   if (!s) throw notFound('Phiên Bingo18');
   if (s.status !== 'open') throw conflict('Phiên đã kết thúc');
-  if (!isBingoDrawTime(b.draw_at)) throw new ApiError(422, 'draw_time', 'Giờ quay Bingo18 phải từ 06:00 đến 21:48, cách nhau 6 phút');
+  if (!isBingoDrawTime(b.draw_at)) throw new ApiError(422, 'draw_time', 'Giờ quay Bingo18 phải từ 06:05 đến 21:53, cách nhau 6 phút');
   const cfg = configOf(s);
   const stake = b.played ? (b.stake ?? cfg.baseUnits * BINGO_STAKE) : 0;
   if (stake % BINGO_STAKE !== 0) throw new ApiError(422, 'stake', 'Tiền chơi phải là bội số của 10.000đ');

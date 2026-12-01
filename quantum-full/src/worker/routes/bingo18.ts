@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { BINGO_STAKE, OFFICIAL_PAYTABLE, analyzeBet, betCatalog, betLabel, bingoModels, bingoStatistics, exactSumCounts, simulateSessions, type BingoBet, type BingoResult } from '../../engine/bingo18';
+import { BINGO_FIRST_DRAW, BINGO_LAST_DRAW } from '../../engine/bingoLive';
 import { daysLeftInMonth, evaluateTicketValue, vnClock } from '../../engine/decision';
 import { STAKE_STRATEGIES, hedgeBound, simulateStakeStrategies } from '../../engine/bingoStrategy';
 import { REGION_CODES, regionValue } from '../../engine/xskt';
@@ -168,11 +169,11 @@ bingoRoutes.get('/bingo18/strategy', rateLimit(3), async (c) => {
   });
 });
 
-/** Số kỳ Bingo18 còn lại hôm nay theo lịch 6 phút/kỳ từ 06:00 đến 21:53. */
+/** Số kỳ Bingo18 còn lại hôm nay theo lịch 6 phút/kỳ, kỳ quay từ 06:05 đến 21:53 (159 kỳ). */
 export function bingoDrawsRemaining(nowIso: string): { remaining: number; nextAt: string | null; perDay: number } {
   const { minutes } = vnClock(nowIso);
-  const start = 6 * 60;
-  const end = 21 * 60 + 53;
+  const start = BINGO_FIRST_DRAW;
+  const end = BINGO_LAST_DRAW;
   const perDay = Math.floor((end - start) / 6) + 1;
   let remaining = 0;
   let next: number | null = null;
@@ -210,7 +211,7 @@ bingoRoutes.get('/bingo18/decision', async (c) => {
   if (schedule.remaining === 0) {
     action = 'skip';
     headline = 'KHÔNG CHƠI: HẾT KỲ QUAY HÔM NAY';
-    reasons.push('Bingo18 quay từ 06:00 đến 21:53; hôm nay không còn kỳ nào.');
+    reasons.push('Bingo18 quay từ 06:05 đến 21:53; hôm nay không còn kỳ nào.');
   } else if (plays < 1) {
     action = 'skip';
     headline = 'KHÔNG CHƠI: ĐÃ ĐẠT HẠN MỨC';
