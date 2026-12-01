@@ -20,7 +20,7 @@ const RANGES = [
   { value: '7', label: '7 ngày qua' }, { value: '30', label: '30 ngày qua' }, { value: '90', label: '90 ngày qua' }, { value: '', label: 'Toàn thời gian' },
 ];
 const vals = (x) => Object.fromEntries(REQUEST_SERIES.map((s) => [s.key, x[s.key] || 0]));
-const hours = (h) => (h == null ? '—' : h < 24 ? `${h} giờ` : `${Math.round((h / 24) * 10) / 10} ngày`);
+const hours = (h) => (h == null ? 'Chưa có' : h < 24 ? `${h} giờ` : `${Math.round((h / 24) * 10) / 10} ngày`);
 
 function downloadCsv(name, head, rows) {
   const esc = (v) => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;

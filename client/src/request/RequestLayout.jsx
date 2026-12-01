@@ -11,6 +11,7 @@ import { useApp, useFetch } from '../context.jsx';
 import { AppSwitcher, UserMenu } from '../components/shell.jsx';
 import { ContactsButton } from '../components/Contact.jsx';
 import { cx } from '../utils.js';
+import './request.css';
 
 const RequestCtx = createContext(null);
 export const useRequestApp = () => useContext(RequestCtx);
@@ -84,8 +85,8 @@ function MainSidebar({ groups, toggleStar, collapsed, onExpand }) {
       )}
       {groupByCategory(filtered).map(({ category, items }) => (
         <div key={category} className="rq-cat">
-          <button className="rq-cat-title" onClick={() => setClosed({ ...closed, [category]: !closed[category] })}>
-            {category.toUpperCase()} <ChevronDown size={13} style={{ transform: closed[category] ? 'rotate(-90deg)' : '' }} />
+          <button className="rq-cat-title" aria-expanded={!closed[category]} onClick={() => setClosed({ ...closed, [category]: !closed[category] })}>
+            {category} <ChevronDown size={13} className={cx('rq-cat-chev', closed[category] && 'closed')} aria-hidden="true" />
           </button>
           {(!closed[category] || collapsed) && items.map(groupLink)}
         </div>

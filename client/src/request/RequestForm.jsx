@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Paperclip, Search, Star } from 'lucide-react';
+import { ArrowLeft, Paperclip, Search, Star, Lock, FileText } from 'lucide-react';
 import { api, toFormData } from '../api.js';
 import { useApp, useToast } from '../context.jsx';
 import { Field, UserPicker, FileChip, Spinner, Avatar } from '../components/ui.jsx';
@@ -13,37 +13,51 @@ import { cx, fmtDateTime } from '../utils.js';
 /** "Đề xuất trực tiếp": không thuộc nhóm, người tạo tự chọn người duyệt (Base Request). */
 const DIRECT = { id: null, name: 'Đề xuất trực tiếp', category: 'Không thuộc nhóm', description: '', fields: [], approvers: [], followers: [], files: [], custom_approvers: true, flow: 'sequential' };
 
+/** Thẻ một nhóm đề xuất trong màn hình chọn nhóm. */
+function ChooseCard({ g, onPick }) {
+  return (
+    <button className="rq-choose" onClick={() => onPick(g.id)}>
+      <b>{g.starred && <Star size={13} className="starred" fill="currentColor" aria-label="Quan trọng" />} {g.name}</b>
+      <small className="muted">{g.description || 'Không có mô tả'}</small>
+      <span className="rq-choose-meta">
+        {g.visibility === 'private' && <span><Lock size={12} /> Riêng tư</span>}
+        <span>{flowLabel(g.flow)}</span>
+        {g.sla_hours ? <span>SLA {g.sla_hours} giờ</span> : null}
+        {(g.file_count > 0 || g.has_guide) && <span className="rq-choose-guide"><FileText size={12} /> Có biểu mẫu{g.file_count ? ` (${g.file_count} tệp)` : ''}</span>}
+      </span>
+    </button>
+  );
+}
+
 function GroupChooser({ onPick }) {
   const { groups } = useRequestApp();
   const [q, setQ] = useState('');
   const list = groups.filter((g) => !q || `${g.name} ${g.category}`.toLowerCase().includes(q.toLowerCase()));
+  const starred = list.filter((g) => g.starred);
   return (
     <div className="rq-page">
       <div className="rq-head"><div className="grow"><h1>Tạo đề xuất</h1><p className="muted">Chọn loại đề xuất bạn muốn gửi</p></div>
         <div className="rq-searchbox"><input type="search" aria-label="Tìm nhóm đề xuất" autoComplete="off" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm nhóm đề xuất…" /><Search size={15} /></div>
       </div>
+      {starred.length > 0 && (
+        <div className="rq-choose-cat">
+          <h2>Hay dùng</h2>
+          <div className="rq-choose-grid">{starred.map((g) => <ChooseCard key={g.id} g={g} onPick={onPick} />)}</div>
+        </div>
+      )}
       <div className="rq-choose-cat">
-        <h4>Không thuộc nhóm</h4>
+        <h2>Không thuộc nhóm</h2>
         <div className="rq-choose-grid">
           <button className="rq-choose" onClick={() => onPick('direct')}><b>Đề xuất trực tiếp</b><small className="muted">Gửi thẳng tới người duyệt bạn chọn (lần lượt), không theo nhóm đề xuất</small></button>
         </div>
       </div>
       {groupByCategory(list).map(({ category, items }) => (
         <div key={category} className="rq-choose-cat">
-          <h4>{category.toUpperCase()}</h4>
-          <div className="rq-choose-grid">
-            {items.map((g) => (
-              <button key={g.id} className="rq-choose" onClick={() => onPick(g.id)}>
-                <b>{g.starred && <Star size={13} className="starred" fill="currentColor" />} {g.name}</b>
-                <small className="muted">{g.description || 'Không có mô tả'}</small>
-                <small className="muted">{g.visibility === 'private' ? '🔒 ' : ''}{flowLabel(g.flow)}{g.sla_hours ? ` · SLA ${g.sla_hours}h` : ''}</small>
-                {(g.file_count > 0 || g.has_guide) && <small className="rq-choose-guide">📎 Có biểu mẫu / quy trình hướng dẫn{g.file_count ? ` (${g.file_count} tệp)` : ''}</small>}
-              </button>
-            ))}
-          </div>
+          <h2>{category}</h2>
+          <div className="rq-choose-grid">{items.map((g) => <ChooseCard key={g.id} g={g} onPick={onPick} />)}</div>
         </div>
       ))}
-      {!list.length && <p className="muted">Không có nhóm đề xuất nào đang mở. Liên hệ quản trị viên.</p>}
+      {!list.length && <p className="muted">{q ? 'Không tìm thấy nhóm đề xuất phù hợp. Thử từ khoá khác.' : 'Không có nhóm đề xuất nào đang mở. Liên hệ quản trị viên.'}</p>}
     </div>
   );
 }
@@ -130,16 +144,21 @@ export default function RequestForm() {
     }
   };
 
+  const actions = (
+    <>
+      <button className="btn" disabled={busy} onClick={() => submit(true)}>Lưu nháp</button>
+      <button className="btn btn-primary" disabled={busy} onClick={() => submit(false)}>{busy ? 'Đang gửi…' : existing?.status === 'returned' ? 'Gửi lại' : 'Gửi đề xuất'}</button>
+    </>
+  );
   return (
-    <div className="rq-page">
+    <div className="rq-page rq-formpage">
       <div className="rq-head">
         <button className="icon-btn" onClick={() => (id ? navigate(-1) : setGroupId(null))} aria-label="Quay lại"><ArrowLeft size={18} /></button>
         <div className="grow"><small className="muted">{group.category}</small><h1>{id ? 'Sửa đề xuất' : group.name}</h1></div>
-        <button className="btn" disabled={busy} onClick={() => submit(true)}>Lưu nháp</button>
-        <button className="btn btn-primary" disabled={busy} onClick={() => submit(false)}>{existing?.status === 'returned' ? 'Gửi lại' : 'Gửi đề xuất'}</button>
+        <div className="rq-form-actions">{actions}</div>
       </div>
       {err && <div className="alert alert-error">{err}</div>}
-      {behalfUser && !id && <div className="alert alert-info">Tạo hộ đề xuất cho <b>{behalfUser.name}</b> — luồng duyệt và quỹ nghỉ tính theo người này.</div>}
+      {behalfUser && !id && <div className="alert alert-info">Tạo hộ đề xuất cho <b>{behalfUser.name}</b>. Luồng duyệt và quỹ nghỉ tính theo người này.</div>}
       {existing?.status === 'returned' && (
         <div className="alert">Đề xuất bị trả lại: {existing.approvers.find((a) => a.status === 'returned')?.comment}</div>
       )}
@@ -177,8 +196,8 @@ export default function RequestForm() {
           </div>
         </div>
         <div className="card">
-          <h3 className="card-title">Luồng duyệt · {flowLabel(group.flow)}</h3>
-          {plan?.no_manager && <p className="muted small">Bạn không có quản lý trực tiếp — đề xuất đi thẳng tới các bước tiếp theo.</p>}
+          <h3 className="card-title">Luồng duyệt <span className="muted">({flowLabel(group.flow).toLowerCase()})</span></h3>
+          {plan?.no_manager && <p className="muted small">Bạn không có quản lý trực tiếp, đề xuất đi thẳng tới các bước tiếp theo.</p>}
           {planSteps.length > 0 && <StagedFlow steps={planSteps} preview />}
           {group.custom_approvers ? (
             <Field label={group.approvers.length ? 'Người duyệt linh động (thêm)' : 'Người duyệt linh động (Flexible Approver) — theo thứ tự'} required={!group.approvers.length}>
@@ -191,6 +210,7 @@ export default function RequestForm() {
           <UserPicker users={users} multiple value={form.followers} onChange={(v) => setForm({ ...form, followers: v })} placeholder="Thêm người theo dõi" />
         </div>
       </div>
+      <div className="rq-dock">{actions}</div>
     </div>
   );
 }

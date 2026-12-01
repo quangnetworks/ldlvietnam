@@ -11,7 +11,7 @@ import { fmtDate, fmtDateTime, timeAgo, cx } from '../utils.js';
 import { useRequestApp } from './RequestLayout.jsx';
 import { STATUS, fieldDisplay, flowLabel } from './fields.jsx';
 import { StatusSteps } from './RequestForm.jsx';
-import { RequestRow } from './RequestList.jsx';
+import { RequestRow, ApprovalProgress } from './RequestList.jsx';
 import GroupGuide from './GroupGuide.jsx';
 import FileViewer, { InlinePreview } from '../components/FileViewer.jsx';
 import CommentBox, { CommentList } from '../components/CommentBox.jsx';
@@ -37,11 +37,11 @@ function AutomationCard({ q, act, toast }) {
       {!r && <p className="small">{q.status === 'approved' ? 'Chưa chạy.' : 'Sẽ chạy khi đề xuất được duyệt xong.'}</p>}
       {r?.status === 'done' && (
         <>
-          <p className="small text-green"><UserPlus size={14} /> Đã tạo nhân sự <b>{r.name}</b> — tài khoản <code>@{r.username}</code>{!r.user_exists && ' (đã bị xoá)'}</p>
+          <p className="small text-green"><UserPlus size={14} /> Đã tạo nhân sự <b>{r.name}</b>, tài khoản <code>@{r.username}</code>{!r.user_exists && ' (đã bị xoá)'}</p>
           {r.temp_password && (
             <p className="small">Mật khẩu tạm: <code>{r.temp_password}</code>{' '}
               <button className="icon-btn" title="Sao chép" onClick={() => { navigator.clipboard?.writeText(r.temp_password); toast('Đã sao chép mật khẩu'); }}><Copy size={13} /></button>
-              <small className="muted block">Chỉ quản lý nhân sự thấy — gửi cho nhân sự mới và nhắc đổi mật khẩu khi đăng nhập.</small></p>
+              <small className="muted block">Chỉ quản lý nhân sự thấy. Gửi cho nhân sự mới và nhắc đổi mật khẩu khi đăng nhập.</small></p>
           )}
           {r.procedure_id && <p className="small muted">Đã mở thủ tục nhận việc.</p>}
           {r.warnings?.map((w) => <p key={w} className="small text-orange">• {w}</p>)}
@@ -129,6 +129,14 @@ export default function RequestDetail() {
     const a = document.createElement('a'); a.href = url(f); a.download = f.original_name; document.body.appendChild(a); a.click(); a.remove();
   }, i * 400));
   const main = (activity || []).filter((a) => MAIN_ACTIONS.includes(a.action)).slice().reverse();
+  // ba nút duyệt: ở thanh đầu trang (máy tính) và thanh cố định đáy màn hình (điện thoại)
+  const decideButtons = (
+    <>
+      <button className="btn" onClick={() => setDecide('return')}><Undo2 size={15} /> Trả lại</button>
+      <button className="btn btn-danger" onClick={() => setDecide('reject')}><XCircle size={15} /> Từ chối</button>
+      <button className="btn btn-success" onClick={() => setDecide('approve')}><CheckCircle2 size={15} /> Chấp thuận</button>
+    </>
+  );
   const addTask = async () => {
     if (!task.title.trim()) return;
     if (await act(() => api.post(`/requests/${id}/tasks`, { ...task, assignee_id: task.assignee_id || undefined }), 'Đã tạo công việc trên Wework')) setTask({ title: '', assignee_id: null, due_date: '' });
@@ -140,9 +148,14 @@ export default function RequestDetail() {
       <div className="rq-page rq-detail">
         <div className="rq-head">
           <button className="icon-btn rq-back" onClick={() => navigate(-1)} aria-label="Quay lại"><ArrowLeft size={18} /></button>
-          <div className="grow">
+          <div className="grow rq-dtitle">
+            <div className="rq-dmeta">
+              <span className="rq-id">#{q.id}</span>
+              <span className={cx('badge', s.cls)}>{s.label}</span>
+              {q.is_overdue && <span className="rq-late"><Clock size={12} /> Quá hạn duyệt</span>}
+            </div>
             <h1>{q.title}</h1>
-            <small className="muted">Trạng thái: <span className={cx('badge', s.cls)}>{s.label}</span>{q.is_overdue && <span className="text-red"> · Quá hạn duyệt</span>}</small>
+            <ApprovalProgress chain={(q.approvers || []).map((a) => ({ id: a.user_id, name: a.name, color: a.color, status: a.status }))} status={q.status} wide />
           </div>
           <button className={cx('icon-btn', q.starred && 'starred')} title="Đánh dấu đề xuất" onClick={() => act(() => api.post(`/requests/${id}/star`))}><Star size={18} fill={q.starred ? 'currentColor' : 'none'} /></button>
           <button className={cx('icon-btn', q.following && 'text-blue')} title={q.following ? 'Bỏ theo dõi' : 'Theo dõi'} onClick={() => act(() => api.post(`/requests/${id}/follow`))}><Eye size={18} /></button>
@@ -172,10 +185,8 @@ export default function RequestDetail() {
 
         {q.my_turn && (
           <div className="approve-bar">
-            <Clock size={18} /><span className="grow">Đề xuất đang chờ bạn duyệt{q.deadline_at && ` · hạn ${fmtDateTime(q.deadline_at)}`}</span>
-            <button className="btn btn-primary" onClick={() => setDecide('return')}><Undo2 size={15} /> Trả lại</button>
-            <button className="btn btn-danger" onClick={() => setDecide('reject')}><XCircle size={15} /> Từ chối</button>
-            <button className="btn btn-success" onClick={() => setDecide('approve')}><CheckCircle2 size={15} /> Chấp thuận</button>
+            <span className="grow"><b>Đến lượt bạn duyệt</b>{q.deadline_at && <small className={cx('block', q.is_overdue ? 'rq-late-text' : 'muted')}>Hạn {fmtDateTime(q.deadline_at)}</small>}</span>
+            {decideButtons}
           </div>
         )}
         {(q.can_edit || q.can_cancel) && (
@@ -282,11 +293,12 @@ export default function RequestDetail() {
             </Block>
             <Block title="Lịch sử hoạt động" defaultOpen={false}>
               <ul className="timeline">
-                {activity?.map((a) => <li key={a.id}><b>{a.user_name}</b> — {a.detail}<small className="muted block">{fmtDateTime(a.created_at)}</small></li>)}
+                {activity?.map((a) => <li key={a.id}><b>{a.user_name}</b> {a.detail}<small className="muted block">{fmtDateTime(a.created_at)}</small></li>)}
               </ul>
             </Block>
           </aside>
         </div>
+        {q.my_turn && <div className="rq-dock">{decideButtons}</div>}
       </div>
 
       {decide && (

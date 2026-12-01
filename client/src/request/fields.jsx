@@ -36,7 +36,7 @@ export function FieldInput({ field, value, onChange, users }) {
     case 'date': return <input type="date" {...common} />;
     case 'time': return <input type="time" {...common} />;
     case 'select': return (
-      <select {...common}><option value="">— Chọn —</option>{(field.options || []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
+      <select {...common}><option value="">Chọn…</option>{(field.options || []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
     );
     case 'checkbox': return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} /> Có</label>;
     case 'user': return <UserPicker users={users} value={value ? Number(value) : null} onChange={onChange} placeholder="Chọn nhân sự" />;

@@ -124,7 +124,7 @@ export function GroupsAdmin({ bulk = false }) {
                       {g.visibility === 'private' && <span className="badge badge-gray rq-private" title="Chỉ phòng ban / thành viên được chỉ định"><Lock size={10} /> Riêng tư</span>}
                       <small className="muted block">{g.description || 'Không có mô tả'} · {g.request_count} đề xuất{g.file_count ? ` · ${g.file_count} biểu mẫu / quy trình` : ''}</small></td>
                     <td><FlowLabel flow={g.flow} /></td>
-                    <td>{g.sla_hours ? <b>{g.sla_hours} <span className="muted">(h)</span></b> : '—'}</td>
+                    <td>{g.sla_hours ? <b>{g.sla_hours} <span className="muted">(h)</span></b> : <span className="muted">Không</span>}</td>
                     <td><label className="switch"><input type="checkbox" checked={g.active} onChange={() => toggleOne(g)} /><span /></label></td>
                     <td><div className="row gap-xs nowrap">
                       <Link to={`/request/settings/group/${g.id}`} className="btn btn-sm"><Pencil size={13} /> Sửa</Link>
@@ -160,7 +160,7 @@ export function TemplatesPage() {
       <div className="rq-head"><div className="grow"><h1>Tạo nhóm từ mẫu</h1><p className="muted">{TEMPLATES.length} mẫu cho công ty phân phối. Chọn một mẫu, sau đó chọn người duyệt và lưu.</p></div></div>
       {TEMPLATE_CATEGORIES.map((cat) => (
         <div key={cat} className="rq-choose-cat">
-          <h4>{cat.toUpperCase()}</h4>
+          <h4>{cat}</h4>
           <div className="rq-choose-grid">
             {TEMPLATES.filter((t) => t.category === cat).map((t) => (
               <button key={t.name} className={cx('rq-choose', have.has(foldVi(t.name)) && 'used')} onClick={() => navigate('/request/settings/group/new', { state: { template: t } })}>
@@ -205,7 +205,7 @@ function AutomationCard({ g, setG }) {
   return (
     <div className="card">
       <h3 className="card-title"><Zap size={16} /> Tự động hoá khi được duyệt</h3>
-      <p className="muted small">Khi đề xuất được duyệt xong, hệ thống tự thực hiện thao tác bên dưới. Nếu lỗi (VD trùng email), việc duyệt vẫn hoàn tất —
+      <p className="muted small">Khi đề xuất được duyệt xong, hệ thống tự thực hiện thao tác bên dưới. Nếu lỗi (VD trùng email), việc duyệt vẫn hoàn tất;
         quản lý nhân sự được báo và chạy lại ngay trên đề xuất.</p>
       <Field label="Thao tác">
         <select className="input" value={a?.type || ''} onChange={(e) => setG({ ...g, automation: e.target.value
@@ -224,7 +224,7 @@ function AutomationCard({ g, setG }) {
             {HIRE_TARGETS.map(([k, label]) => (
               <Field key={k} label={label} required={k === 'name'}>
                 <select className="input" value={a.map?.[k] || ''} onChange={(e) => setA({ map: { ...a.map, [k]: e.target.value || undefined } })}>
-                  <option value="">— Không lấy —</option>
+                  <option value="">(Không lấy)</option>
                   {fields.filter((f) => k !== 'manager' || f.type === 'user').map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
                 </select>
               </Field>
@@ -234,7 +234,7 @@ function AutomationCard({ g, setG }) {
           {unmapped.length > 0 && <p className="muted small">Trường không nối ({unmapped.map((f) => f.label).join(', ')}) vẫn lưu trên đề xuất để phòng Nhân sự xem lại.</p>}
           <div className="form-grid">
             <Field label="Mật khẩu mặc định cho tài khoản mới"
-              hint={a.has_password ? 'Đã đặt — để trống để giữ nguyên' : 'Để trống: tạo mật khẩu ngẫu nhiên, chỉ quản lý nhân sự xem được trên đề xuất'}>
+              hint={a.has_password ? 'Đã đặt. Để trống để giữ nguyên' : 'Để trống: tạo mật khẩu ngẫu nhiên, chỉ quản lý nhân sự xem được trên đề xuất'}>
               <input className="input" type="password" autoComplete="new-password" value={a.password || ''} onChange={(e) => setA({ password: e.target.value })} placeholder="Ít nhất 6 ký tự" />
             </Field>
             {a.has_password && (
@@ -331,7 +331,7 @@ export function GroupEditor() {
                     try { const add = await fieldsFromExcel(file); setG({ ...g, fields: [...g.fields.filter((x) => x.label), ...add] }); toast(`Đã thêm ${add.length} trường từ Excel`); } catch (err) { toast(err.message, 'error'); } }} /></label>
                 <button className="btn btn-sm" onClick={() => setG({ ...g, fields: [...g.fields, { key: `f${Date.now() % 100000}`, label: '', type: 'text', required: false }] })}><Plus size={14} /> Thêm trường</button>
               </span></div>
-            {(g.files || []).some((f) => f.kind === 'print') || pending.some((p) => p.kind === 'print') ? <p className="muted small">Mẫu in tự động: chỗ điền dạng {'{{tên_trường}}'} — {TEMPLATE_KEYS}.</p> : null}
+            {(g.files || []).some((f) => f.kind === 'print') || pending.some((p) => p.kind === 'print') ? <p className="muted small">Mẫu in tự động: chỗ điền dạng {'{{tên_trường}}'}: {TEMPLATE_KEYS}.</p> : null}
             {g.fields.map((f, i) => (
               <div key={f.key + i} className="field-row">
                 <div className="field-row-main">
@@ -358,7 +358,7 @@ export function GroupEditor() {
             <p className="muted small">Đính kèm biểu mẫu (mẫu đơn, bảng kê…) và tài liệu quy trình để người làm đề xuất đọc, xem trước, tải về và thực hiện theo.
               Hiển thị ngay khi tạo đề xuất và trong trang chi tiết đề xuất.</p>
             <Field label="Hướng dẫn thực hiện">
-              <RichEditor value={g.guide || ''} onChange={set('guide')} minHeight={100} placeholder="Ví dụ: Bước 1 — tải biểu mẫu, điền đầy đủ; Bước 2 — đính kèm chứng từ; Bước 3 — gửi trước 3 ngày…" />
+              <RichEditor value={g.guide || ''} onChange={set('guide')} minHeight={100} placeholder="Ví dụ: Bước 1: tải biểu mẫu, điền đầy đủ; Bước 2: đính kèm chứng từ; Bước 3: gửi trước 3 ngày…" />
             </Field>
             {[['form', 'Biểu mẫu', FileText], ['process', 'Quy trình / hướng dẫn', Workflow], ['print', 'Mẫu in tự động (docx)', Printer]].map(([kind, label, Icon]) => {
               const saved = (g.files || []).filter((f) => f.kind === kind);
@@ -418,7 +418,7 @@ export function GroupEditor() {
                 <span className="stage-no">3</span>
                 <div className="grow">
                   <b>Người duyệt cuối cùng</b>
-                  <UserPicker users={users} value={g.final_approver_id || null} onChange={set('final_approver_id')} placeholder="Không có (tuỳ chọn) — ví dụ: Giám đốc" />
+                  <UserPicker users={users} value={g.final_approver_id || null} onChange={set('final_approver_id')} placeholder="Không có (tuỳ chọn), ví dụ: Giám đốc" />
                 </div>
               </div>
               {(g.manager_approval || g.final_approver_id) && <small className="muted">Các chặng nối tiếp nhau: 1 → 2 → 3; trong chặng 2 áp dụng quy trình xử lý của nhóm.</small>}
@@ -430,9 +430,9 @@ export function GroupEditor() {
             </Field>
             {g.flow === 'blocks' ? (
               <BlocksEditor blocks={g.blocks || []} users={users} onChange={(blocks) => setG({ ...g, blocks })}
-                label={g.manager_approval || g.final_approver_id ? 'Chặng 2 — Khối người duyệt (các khối nối tiếp nhau)' : 'Khối người duyệt (các khối nối tiếp nhau)'} />
+                label={g.manager_approval || g.final_approver_id ? 'Chặng 2: Khối người duyệt (các khối nối tiếp nhau)' : 'Khối người duyệt (các khối nối tiếp nhau)'} />
             ) : (
-              <Field label={`${g.manager_approval || g.final_approver_id ? 'Chặng 2 — ' : ''}Người xét duyệt${g.flow === 'sequential' ? ' (theo thứ tự)' : ''}`}
+              <Field label={`${g.manager_approval || g.final_approver_id ? 'Chặng 2: ' : ''}Người xét duyệt${g.flow === 'sequential' ? ' (theo thứ tự)' : ''}`}
                 hint={g.flow === 'any' ? 'Một trong các người duyệt đồng ý là đủ' : 'Một đề xuất chỉ được xét duyệt nếu tất cả thành viên đồng ý'}>
                 <UserPicker users={users} multiple value={g.approvers} onChange={set('approvers')} placeholder="Sử dụng @ để tag người xét duyệt" />
               </Field>
@@ -528,7 +528,7 @@ export function GroupHistory() {
       <div className="rq-head"><h1>Lịch sử chỉnh sửa nhóm</h1></div>
       {!items ? <Spinner /> : !items.length ? <Empty title="Chưa có lịch sử" /> : (
         <ul className="timeline">
-          {items.map((a) => <li key={a.id}><Avatar name={a.user_name} color={a.user_color} size={22} /> <b>{a.user_name}</b> — {a.detail}
+          {items.map((a) => <li key={a.id}><Avatar name={a.user_name} color={a.user_color} size={22} /> <b>{a.user_name}</b> {a.detail}
             <small className="muted block">{fmtDateTime(a.created_at)}</small></li>)}
         </ul>
       )}
