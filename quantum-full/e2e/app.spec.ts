@@ -225,8 +225,8 @@ test('Bingo18: tab Dự báo hiện xác suất lý thuyết, xếp hạng mô h
   await page.goto('/bingo18');
   await page.getByRole('tab', { name: 'Dự báo', exact: true }).click();
   await expect(page.getByRole('heading', { level: 2, name: /XÁC SUẤT LÝ THUYẾT|ĐANG THẮNG LÝ THUYẾT/ })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('Bảng xếp hạng mô hình')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bảng xếp hạng mô hình' })).toBeVisible();
   await expect(page.getByRole('cell', { name: '37,50%' }).first()).toBeVisible();
-  await expect(page.getByText('Giám sát RNG')).toBeVisible();
-  await expect(page.getByText('Nguồn dữ liệu', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Giám sát RNG' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nguồn dữ liệu', exact: true })).toBeVisible();
 });
