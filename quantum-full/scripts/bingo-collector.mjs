@@ -10,21 +10,20 @@
  * Lệnh:
  *   node scripts/bingo-collector.mjs setup [--endpoint https://quantum.vanquang.xyz]
  *       Tạo token bộ thu (chỉ lưu trên máy này) và in SHA-256 của token để khai báo ở máy chủ.
- *   node scripts/bingo-collector.mjs install     Chạy ẩn khi đăng nhập Windows (Task Scheduler) và khởi động ngay.
- *   node scripts/bingo-collector.mjs uninstall   Gỡ tác vụ và dừng bộ thu.
+ *   node scripts/bingo-collector.mjs install     Chạy ẩn mỗi khi đăng nhập Windows (thư mục Startup, không cần quyền quản trị) và khởi động ngay.
+ *   node scripts/bingo-collector.mjs uninstall   Gỡ khỏi Startup và dừng bộ thu.
  *   node scripts/bingo-collector.mjs status      Xem cấu hình, trạng thái, nhật ký gần nhất.
  *   node scripts/bingo-collector.mjs once        Đọc và gửi ngay một lần (bỏ qua nhịp, để thử).
  *   node scripts/bingo-collector.mjs run         Vòng lặp (tác vụ ẩn dùng lệnh này).
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync, renameSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const VIETLOTT_URL = 'https://vietlott.vn/vi/trung-thuong/ket-qua-trung-thuong/winning-number-bingo18';
 const USER_AGENT = 'QuantumFull-Collector/1.0 (+https://quantum.vanquang.xyz; doc trang ket qua cong khai, toi da 2 lan moi ky)';
-const TASK_NAME = 'QuantumFull Bingo18 Collector';
 const FIRST = 6 * 60 + 5; // 06:05
 const LAST = 21 * 60 + 53; // 21:53
 const WINDOW = { fromSec: 110, toSec: 335, retryGapSec: 170, maxPerDraw: 2, pauseMs: 3600_000 };
@@ -36,7 +35,8 @@ const paths = {
   state: join(dir, 'bingo-collector-state.json'),
   log: join(dir, 'bingo-collector.log'),
   pid: join(dir, 'bingo-collector.pid'),
-  vbs: join(dir, 'bingo-collector.vbs'),
+  // Thư mục Startup của người dùng: Windows chạy tệp .vbs này mỗi lần đăng nhập (không cần quyền quản trị).
+  vbs: join(process.env.APPDATA ?? dir, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'QuantumFull Bingo18 Collector.vbs'),
 };
 const self = resolve(fileURLToPath(import.meta.url));
 
@@ -172,19 +172,17 @@ function setup(args) {
 function install() {
   loadConfig();
   const vbs = `' Chạy bộ thu Bingo18 ẩn (không hiện cửa sổ)\r\nCreateObject("WScript.Shell").Run """${process.execPath}"" ""${self}"" run", 0, False\r\n`;
-  mkdirSync(dir, { recursive: true });
   writeFileSync(paths.vbs, `﻿${vbs}`, 'utf16le'); // UTF-16LE có BOM: wscript đọc đúng đường dẫn
-  execFileSync('schtasks', ['/Create', '/TN', TASK_NAME, '/SC', 'ONLOGON', '/TR', `wscript.exe "${paths.vbs}"`, '/RL', 'LIMITED', '/F'], { stdio: 'inherit' });
-  execFileSync('schtasks', ['/Run', '/TN', TASK_NAME], { stdio: 'inherit' });
-  console.log(`Đã cài tác vụ "${TASK_NAME}" (chạy ẩn khi đăng nhập) và khởi động. Nhật ký: ${paths.log}`);
+  const pid = Number(readJson(paths.pid, 0));
+  if (!(pid && alive(pid))) spawn('wscript.exe', [paths.vbs], { detached: true, stdio: 'ignore' }).unref();
+  console.log(`Đã cài vào Startup (${paths.vbs}): bộ thu chạy ẩn mỗi lần đăng nhập Windows, và đã khởi động ngay. Nhật ký: ${paths.log}`);
 }
 
 function uninstall() {
-  try {
-    execFileSync('schtasks', ['/Delete', '/TN', TASK_NAME, '/F'], { stdio: 'inherit' });
-  } catch {
-    console.log('Không có tác vụ để gỡ.');
-  }
+  if (existsSync(paths.vbs)) {
+    rmSync(paths.vbs);
+    console.log('Đã gỡ khỏi Startup.');
+  } else console.log('Chưa cài trong Startup.');
   const pid = Number(readJson(paths.pid, 0));
   if (pid && alive(pid)) {
     process.kill(pid);
@@ -198,12 +196,7 @@ function status() {
   console.log(`Cấu hình: ${cfg ? `${paths.config} (máy chủ ${cfg.endpoint}, SHA-256 token ${createHash('sha256').update(cfg.token).digest('hex').slice(0, 12)}…)` : 'chưa có'}`);
   console.log(`Tiến trình: ${pid && alive(pid) ? `đang chạy (pid ${pid})` : 'không chạy'}`);
   console.log(`Trạng thái: ${JSON.stringify(readJson(paths.state, {}))}`);
-  try {
-    execFileSync('schtasks', ['/Query', '/TN', TASK_NAME], { stdio: 'pipe' });
-    console.log(`Tác vụ Windows: có ("${TASK_NAME}")`);
-  } catch {
-    console.log('Tác vụ Windows: chưa cài');
-  }
+  console.log(`Khởi động cùng Windows: ${existsSync(paths.vbs) ? `có (${paths.vbs})` : 'chưa cài'}`);
   if (existsSync(paths.log)) console.log(`Nhật ký gần nhất:\n${readFileSync(paths.log, 'utf8').trim().split('\n').slice(-8).join('\n')}`);
 }
 
