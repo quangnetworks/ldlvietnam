@@ -186,7 +186,7 @@ html.standalone .tb-item { padding: 5px 0 2px; }
   .profile-top { flex-direction: column; align-items: center; gap: 12px; text-align: center; }
   .profile-top > .grow { width: 100%; }
   .profile-top h1 { font-size: 24px; }
-  .profile-dl { grid-template-columns: 116px minmax(0, 1fr); text-align: left; font-size: 14px; gap: 8px 10px; }
+  .profile-dl { grid-template-columns: 116px minmax(0, 1fr); text-align: left; font-size: 15px; gap: 8px 10px; }
   .profile-dl dd { overflow-wrap: anywhere; }
   .profile-contact { justify-content: center; }
   .profile-contact .btn { flex: 1; justify-content: center; max-width: 180px; min-height: 42px; }
@@ -205,7 +205,7 @@ html.standalone .tb-item { padding: 5px 0 2px; }
   .mem-actions > small { display: none; }
   .mem-contact { grid-area: contact; padding-left: 52px; line-height: 1.6; display: flex; flex-direction: column; }
   .mem-contact i.muted { display: none; }
-  .mem-manager { grid-area: manager; padding-left: 52px; font-size: 13px; }
+  .mem-manager { grid-area: manager; padding-left: 52px; font-size: 14px; }
   .mem-manager:empty { display: none; }
   .mem-manager .avatar { width: 26px !important; height: 26px !important; font-size: 10px !important; }
   .mem-manager::before { content: 'Quản lý:'; color: var(--muted); font-size: 12px; }

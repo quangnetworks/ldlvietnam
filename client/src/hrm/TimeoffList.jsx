@@ -23,7 +23,7 @@ function CreateMenu({ groups, onProxy, exportUrl, admin }) {
         <>
           {byType.map((t) => (
             <div key={t.k}>
-              <div className="lv-menu-label">{t.k.toUpperCase()}</div>
+              <div className="lv-menu-label">{t.k}</div>
               {t.items.map((g) => <Link key={g.id} className="menu-item" to={`/request/new?group_id=${g.id}`} onClick={close}><GroupMark name={g.name} color={groupColor(g)} size={18} /> {g.name}</Link>)}
             </div>
           ))}

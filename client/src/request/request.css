@@ -3,7 +3,7 @@
  * axes: light/grotesk-sans/chromatic-green · posture: committed · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H3 E4 S4 R4 V3 · weakest: V, Dose's own faces lack Vietnamese, so Be Vietnam Pro carries display and body and DM Mono only the figures */
 /* Hallmark · note, scaffold: the Request chunk is lazy-loaded and its CSS stays for the session, so tokens sit on :root:has(.rq) and base rules under .rq instead of global :root / body */
-/* Hallmark · note, fonts: Schibsted Grotesk and Instrument Sans have no Vietnamese subset; Be Vietnam Pro (already the workspace face) stands in for both */
+/* Hallmark · note, fonts: Dose's own faces have no Vietnamese subset; the workspace type system (Lexend heads, Inter body and figures) stands in */
 
 /* ================================================================ tokens (Dose), only while Request is on screen */
 :root {
@@ -17,15 +17,13 @@
   --color-error: oklch(52% 0.19 27); --color-error-wash: oklch(96.5% 0.025 27);
   --color-rail: oklch(21% 0.025 170); --color-rail-ink: oklch(82% 0.02 160); --color-rail-hover: oklch(29% 0.03 170);
   --glint: oklch(100% 0 0);
-  --font-face: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
-  --font-figure: 'DM Mono', ui-monospace, monospace;
+  --font-face: var(--font-body);
   --radius-card: 14px; --radius-input: 10px; --radius-pill: 999px;
   --shadow-hair: 0 1px 2px oklch(30% 0.03 165 / 0.06);
   --shadow-card: 0 1px 2px oklch(30% 0.03 165 / 0.06), 0 12px 28px -20px oklch(40% 0.08 165 / 0.30);
   --shadow-lift: 0 1px 1px oklch(30% 0.03 165 / 0.10), 8px 18px 28px -14px oklch(36% 0.06 165 / 0.32), 18px 40px 60px -30px oklch(40% 0.08 165 / 0.30);
-  --tracking-display: -0.022em;
   --dur-micro: 120ms; --dur-short: 220ms; --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --text-xs: 0.75rem; --text-sm: 0.8125rem; --text-md: 0.9375rem; --text-lg: 1.0625rem; --text-xl: 1.25rem; --text-2xl: 1.5rem;
+  --text-xs: 12px; --text-sm: 14px; --text-md: 15px; --text-lg: 17px; --text-xl: 20px; --text-2xl: 24px;
 
 }
 :root:has(.rq), :root[data-theme='dark']:has(.rq) {
@@ -63,7 +61,7 @@ html:has(.rq), body:has(.rq) { overflow-x: clip; }
 
 /* ================================================================ base, scoped */
 .rq { background: var(--color-paper); color: var(--color-ink); caret-color: var(--color-accent); font-family: var(--font-face); font-size: var(--text-md); line-height: 1.5; }
-.rq :is(h1, h2, h3) { font-family: var(--font-face); font-weight: 700; letter-spacing: var(--tracking-display); line-height: 1.2; text-wrap: balance; overflow-wrap: break-word; min-width: 0; color: var(--color-ink); }
+.rq :is(h1, h2, h3) { font-family: var(--font-display); font-weight: 600; letter-spacing: var(--tracking-display); line-height: 1.2; text-wrap: balance; overflow-wrap: break-word; min-width: 0; color: var(--color-ink); }
 .rq h1 { font-size: var(--text-2xl); }
 .rq h2 { font-size: var(--text-lg); }
 .rq h3 { font-size: var(--text-md); }

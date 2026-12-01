@@ -115,18 +115,18 @@ export default function OfficeLayout() {
             </NavLink>
           )}
 
-          <Section collapsed={collapsed} title="CÁ NHÂN">
+          <Section collapsed={collapsed} title="Cá nhân">
             {boxLink('starred', 'Yêu thích', Star)}
             {boxLink('mine', 'Tạo bởi tôi', FilePen)}
             {boxLink('numbering', 'Duyệt cấp số văn bản', Hash, meta?.counts.numbering)}
             {boxLink('system', 'Văn bản của hệ thống', Server)}
           </Section>
 
-          <Section collapsed={collapsed} title="KHO LƯU TRỮ" action={<button className="side-add" onClick={() => addTaxonomy('folders', 'kho lưu trữ')} title="Thêm kho"><Plus size={13} /></button>}>
+          <Section collapsed={collapsed} title="Kho lưu trữ" action={<button className="side-add" onClick={() => addTaxonomy('folders', 'kho lưu trữ')} title="Thêm kho"><Plus size={13} /></button>}>
             {meta && <TreeItems nodes={buildTree(meta.folders)} param="folder_id" current={isList ? params.get('folder_id') : null} />}
           </Section>
 
-          <Section collapsed={collapsed} title="LOẠI VĂN BẢN">
+          <Section collapsed={collapsed} title="Loại văn bản">
             {meta?.types.map((t) => (
               <Link key={t.id} to={`/office?type_id=${t.id}`} className={cx('side-link', isList && params.get('type_id') === String(t.id) && 'active')}>
                 <FileText size={15} /> <span className="nav-label">{t.name}</span>
@@ -134,11 +134,11 @@ export default function OfficeLayout() {
             ))}
           </Section>
 
-          <Section collapsed={collapsed} title="CÂY THƯ MỤC" defaultOpen={false} action={<button className="side-add" onClick={() => addTaxonomy('categories', 'thư mục')} title="Thêm thư mục"><Plus size={13} /></button>}>
+          <Section collapsed={collapsed} title="Cây thư mục" defaultOpen={false} action={<button className="side-add" onClick={() => addTaxonomy('categories', 'thư mục')} title="Thêm thư mục"><Plus size={13} /></button>}>
             {meta && <TreeItems nodes={buildTree(meta.categories)} param="category_id" current={isList ? params.get('category_id') : null} />}
           </Section>
 
-          <Section collapsed={collapsed} title="ĐẾN NỘI BỘ" defaultOpen={false}>
+          <Section collapsed={collapsed} title="Đến nội bộ" defaultOpen={false}>
             {meta?.departments.map((d) => (
               <Link key={d.id} to={`/office?department_id=${d.id}`} className={cx('side-link', isList && params.get('department_id') === String(d.id) && 'active')}>
                 <Building2 size={15} /> <span className="nav-label ellipsis">{d.name}</span>
@@ -146,7 +146,7 @@ export default function OfficeLayout() {
             ))}
           </Section>
 
-          <Section collapsed={collapsed} title="GỬI BỞI" defaultOpen={false}>
+          <Section collapsed={collapsed} title="Gửi bởi" defaultOpen={false}>
             {meta?.departments.map((d) => (
               <Link key={d.id} to={`/office?sender_department_id=${d.id}`} className={cx('side-link', isList && params.get('sender_department_id') === String(d.id) && 'active')}>
                 <Send size={15} /> <span className="nav-label ellipsis">{d.name}</span>
@@ -154,7 +154,7 @@ export default function OfficeLayout() {
             ))}
           </Section>
 
-          <Section collapsed={collapsed} title="TRẠNG THÁI">
+          <Section collapsed={collapsed} title="Trạng thái">
             {boxLink('drafts', 'Đã lưu', Save, meta?.counts.drafts)}
             {boxLink('expired', 'Hết hạn', CalendarX)}
             {boxLink('superseded', 'Đã bị thay thế', Replace)}

@@ -135,7 +135,7 @@ export default function WeworkLayout() {
           <QuickSearch onExpand={collapsed ? toggleCollapsed : null} />
           <div className="ww-scroll">
             <div className="ww-section">
-              <button className="ww-title" onClick={() => toggle('sum')}>TỔNG HỢP <ChevronDown size={13} /></button>
+              <button className="ww-title" onClick={() => toggle('sum')}>Tổng hợp <ChevronDown size={13} /></button>
               {(sections.sum || collapsed) && (
                 <>
                   {link('/wework', 'Công việc', Home)}
@@ -150,17 +150,17 @@ export default function WeworkLayout() {
               )}
             </div>
             <div className="ww-section">
-              <button className="ww-title" onClick={() => toggle('proj')}>DỰ ÁN <ChevronDown size={13} /></button>
+              <button className="ww-title" onClick={() => toggle('proj')}>Dự án <ChevronDown size={13} /></button>
               {(sections.proj || collapsed) && onlyProjects.map(projectLink)}
             </div>
             {deps.length > 0 && (
               <div className="ww-section">
-                <button className="ww-title" onClick={() => toggle('dep')}>PHÒNG BAN <ChevronDown size={13} /></button>
+                <button className="ww-title" onClick={() => toggle('dep')}>Phòng ban <ChevronDown size={13} /></button>
                 {(sections.dep || collapsed) && deps.map(projectLink)}
               </div>
             )}
             <div className="ww-section">
-              <button className="ww-title" onClick={() => toggle('custom')}>TÙY CHỈNH <ChevronDown size={13} /></button>
+              <button className="ww-title" onClick={() => toggle('custom')}>Tùy chỉnh <ChevronDown size={13} /></button>
               {(sections.custom || collapsed) && (
                 <>
                   <button className="ww-link" onClick={() => setProjectForm({ kind: 'project' })}><PlusSquare size={16} /> <span className="nav-label">Tạo dự án mới</span></button>

@@ -32,7 +32,7 @@ const TASK_STATUS = { todo: 'Chưa làm', doing: 'Đang làm', review: 'Chờ du
 function AutomationCard({ q, act, toast }) {
   const { label, result: r, can_run: canRun } = q.automation;
   return (
-    <Block title={<><Zap size={14} /> TỰ ĐỘNG HOÁ</>}>
+    <Block title={<><Zap size={14} /> Tự động hoá</>}>
       <p className="small muted">{label}</p>
       {!r && <p className="small">{q.status === 'approved' ? 'Chưa chạy.' : 'Sẽ chạy khi đề xuất được duyệt xong.'}</p>}
       {r?.status === 'done' && (

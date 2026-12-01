@@ -63,7 +63,7 @@ export default function AccountLayout() {
           <small className="muted ellipsis block">@{user.username} · {user.email}</small>
         </div>
         <div className="acc-side-section">
-          <div className="acc-side-title">THÔNG TIN TÀI KHOẢN</div>
+          <div className="acc-side-title">Thông tin tài khoản</div>
           <SideLink to="/account" icon={Settings}>Tài khoản</SideLink>
           <SideLink to="/account/edit" icon={Pencil}>Chỉnh sửa</SideLink>
           <SideLink to="/account/password" icon={KeyRound}>Thay đổi mật khẩu</SideLink>
@@ -73,7 +73,7 @@ export default function AccountLayout() {
         </div>
         {admin && (
           <div className="acc-side-section">
-            <div className="acc-side-title">ỨNG DỤNG & AN TOÀN</div>
+            <div className="acc-side-title">Ứng dụng & an toàn</div>
             <SideLink to="/account/security" icon={Shield}>Bảo mật theo dải IP</SideLink>
             <SideLink to="/account/company" icon={Building2}>Chỉnh sửa công ty</SideLink>
             <SideLink to="/account/apps" icon={AppWindow}>Quản lý ứng dụng</SideLink>

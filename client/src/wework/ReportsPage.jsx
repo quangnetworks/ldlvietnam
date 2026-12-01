@@ -271,7 +271,7 @@ function SummaryCard({ icon: Icon, title, value, rows, tint, onOpen }) {
       <div className="rpt-sum-body">
         {onOpen ? <Num className="rpt-sum-value" onClick={() => onOpen(null)} title={`Xem ${title.toLowerCase()}`}><CountUp value={value} /></Num> : <b className="rpt-sum-value"><CountUp value={value} /></b>}
         <div className="rpt-sum-rows">
-          <small className="muted">{title.toUpperCase()}</small>
+          <small className="muted">{title}</small>
           {rows.map((r) => (
             <div key={r.label}><i className={cx('rpt-dot', r.tone)} />
               {onOpen && r.value ? <Num onClick={() => onOpen(r.key)}><b>{r.value}</b> {r.label}</Num> : <><b>{r.value}</b> {r.label}</>}
@@ -484,7 +484,7 @@ export function ReportView({ projectId }) {
                 <Card title="Đang chờ đánh giá" icon={Hourglass}>
                   <div className="rpt-review">
                     <Num className="rpt-big green" onClick={() => open('Công việc chờ đánh giá', { bucket: 'review' })}><CountUp value={r.review.total} /></Num>
-                    <div><small className="muted">ĐANG CHỜ ĐÁNH GIÁ</small><div>{r.review.overdue ? <Num className="text-red" onClick={() => open('Chờ đánh giá đã quá hạn', { review_overdue: 1 })}><b>{r.review.overdue}</b></Num> : <b>0</b>}/{r.review.total} quá hạn</div></div>
+                    <div><small className="muted">Đang chờ đánh giá</small><div>{r.review.overdue ? <Num className="text-red" onClick={() => open('Chờ đánh giá đã quá hạn', { review_overdue: 1 })}><b>{r.review.overdue}</b></Num> : <b>0</b>}/{r.review.total} quá hạn</div></div>
                   </div>
                   <p className="rpt-note"><b>{r.review.projects_with_review}/{r.review.projects_total}</b> dự án & phòng ban có công việc chờ duyệt</p>
                 </Card>

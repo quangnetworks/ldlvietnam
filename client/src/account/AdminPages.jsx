@@ -179,7 +179,7 @@ export function MembersPage() {
     { value: 'all', label: `TẤT CẢ (${data?.counts.all ?? '…'})` },
     { value: 'admins', label: `QUẢN TRỊ HỆ THỐNG (${data?.counts.admins ?? 0})` },
     { value: 'guests', label: `TK KHÁCH (${data?.counts.guests ?? 0})` },
-    ...(admin ? [{ value: 'disabled', label: 'VÔ HIỆU HOÁ' }, { value: 'logins', label: 'LỊCH SỬ ĐĂNG NHẬP' }] : []),
+    ...(admin ? [{ value: 'disabled', label: 'Vô hiệu hoá' }, { value: 'logins', label: 'Lịch sử đăng nhập' }] : []),
   ];
 
   return (
@@ -201,7 +201,7 @@ export function MembersPage() {
       </div>
       {tab === 'logins' ? <LoginHistory all /> : loading && !data ? <Spinner /> : (
         <div className="mem-list">
-          <div className="mem-head"><span>HỌ VÀ TÊN</span><span>THÔNG TIN LIÊN LẠC</span><span>QUẢN LÝ TRỰC TIẾP</span><span /></div>
+          <div className="mem-head"><span>Họ và tên</span><span>Thông tin liên lạc</span><span>Quản lý trực tiếp</span><span /></div>
           {shown.map((u) => (
             <div key={u.id} className="mem-row">
               <div className="mem-name">

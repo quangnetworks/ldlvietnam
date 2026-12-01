@@ -249,7 +249,7 @@ export default function ProjectPage() {
         <div className="project-head">
           <span className="proj-dot xl" style={{ background: project.color }}>{project.name.trim()[0]?.toUpperCase()}</span>
           <div className="grow">
-            <h1>{project.name} {project.status === 'archived' && <span className="badge badge-gray">ĐÃ LƯU TRỮ</span>}</h1>
+            <h1>{project.name} {project.status === 'archived' && <span className="badge badge-gray">Đã lưu trữ</span>}</h1>
             <div className="muted small row gap-sm wrap">
               <span>{project.kind === 'department' ? 'Phòng ban' : 'Dự án'}</span>·
               <span>Quản lý: {project.owner_name}</span>·
@@ -308,7 +308,7 @@ export default function ProjectPage() {
                 <div key={key} className="task-group">
                   <div className="group-label row between">
                     <button className="link-btn dark" onClick={() => setCollapsed({ ...collapsed, [key]: !collapsed[key] })}>
-                      <ChevronDown size={14} style={{ transform: collapsed[key] ? 'rotate(-90deg)' : '' }} /> {c.name.toUpperCase()} <span className="muted">({listTasks.length})</span>
+                      <ChevronDown size={14} style={{ transform: collapsed[key] ? 'rotate(-90deg)' : '' }} /> {c.name} <span className="muted">({listTasks.length})</span>
                     </button>
                     {c.list && isManager && (
                       <Dropdown align="right" trigger={(o, t) => <button className="icon-btn sm" onClick={t} aria-label="Tùy chọn nhóm"><MoreHorizontal size={15} /></button>}>

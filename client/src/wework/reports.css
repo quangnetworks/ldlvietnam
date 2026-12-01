@@ -1,3 +1,4 @@
+/* Hallmark · scope: type only · faces from styles.css tokens (Inter body, Lexend heads) · labels sentence case, untracked · v2.0.0 */
 /* ======================================================================
  * Báo cáo Wework — bố cục theo khối chương, chỉ số nổi bật, hiệu ứng.
  * Chỉ áp cho .ww-rpt / .ww-rpt-page (Báo cáo đề xuất dùng chung lớp rpt-* giữ nguyên).
@@ -22,7 +23,7 @@
 .ww-rpt-page .rpt-head-icon { width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(135deg, #2f6fed, #7353e6);
   box-shadow: 0 8px 20px color-mix(in srgb, #2f6fed 35%, transparent); }
 .ww-rpt-page .rpt-head h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
-.rpt-head-sub { margin: 2px 0 0; font-size: 13.5px; color: var(--muted); }
+.rpt-head-sub { margin: 2px 0 0; font-size: 14.5px; color: var(--muted); }
 
 .rpt-num { font-variant-numeric: tabular-nums; }
 
@@ -54,7 +55,7 @@
 /* ---------- Điều hướng các phần ---------- */
 .rpt-nav { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
 .rpt-nav button { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 8px; border-radius: 999px; border: 1px solid var(--line);
-  background: var(--bg); font-size: 13px; font-weight: 500; color: var(--text-2); transition: color 0.18s, border-color 0.18s, transform 0.18s var(--ease); }
+  background: var(--bg); font-size: 14px; font-weight: 500; color: var(--text-2); transition: color 0.18s, border-color 0.18s, transform 0.18s var(--ease); }
 .rpt-nav button i { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--bg-3); color: var(--muted);
   font-variant-numeric: tabular-nums; transition: background 0.18s, color 0.18s; }
 .rpt-nav button:hover { color: var(--blue-2); border-color: color-mix(in srgb, var(--blue-2) 40%, var(--line)); transform: translateY(-1px); }
@@ -75,9 +76,9 @@
 .rpt-block-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 16px; }
 .rpt-block-icon { width: 42px; height: 42px; flex: none; border-radius: 13px; display: grid; place-items: center; color: #fff;
   background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 75%, #fff), var(--tone)); box-shadow: 0 8px 18px -8px var(--tone); }
-.rpt-block-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tone); }
+.rpt-block-kicker { font-size: 11px; font-weight: 700; color: var(--tone); }
 .rpt-block-head h2 { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; margin: 1px 0 2px; color: var(--text); }
-.rpt-block-head p { margin: 0; font-size: 13px; color: var(--muted); max-width: 760px; line-height: 1.5; }
+.rpt-block-head p { margin: 0; font-size: 14px; color: var(--muted); max-width: 760px; line-height: 1.5; }
 .rpt-block-body > .rpt-grid { margin-bottom: 14px; }
 
 /* ---------- Thẻ trong khối ---------- */
@@ -85,7 +86,7 @@
   transition: box-shadow 0.2s var(--ease); }
 .ww-rpt .rpt-card:hover { box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05), 0 14px 30px -16px rgba(15, 23, 42, 0.3); }
 .ww-rpt .rpt-card-head { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); padding: 13px 16px; }
-.ww-rpt .rpt-card-head h3 { display: flex; align-items: center; gap: 9px; font-size: 14.5px; font-weight: 650; min-width: 0; }
+.ww-rpt .rpt-card-head h3 { display: flex; align-items: center; gap: 9px; font-size: 15.5px; font-weight: 650; min-width: 0; }
 .ww-rpt .rpt-card-head h3 small { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted); margin-top: 1px; }
 .rpt-card-icon { width: 28px; height: 28px; flex: none; border-radius: 9px; display: grid; place-items: center;
   color: var(--tone, var(--blue-2)); background: color-mix(in srgb, var(--tone, var(--blue-2)) 13%, transparent); }

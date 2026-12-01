@@ -43,7 +43,7 @@ export function ProfileView() {
     <div className="acc-page">
       <div className="acc-head">
         <button className="icon-btn" onClick={() => navigate(-1)} aria-label="Quay lại"><ArrowLeft size={18} /></button>
-        <div className="grow"><small className="muted">TÀI KHOẢN</small><div className="acc-head-name">{p.name} · <span className="muted">@{p.username}</span></div></div>
+        <div className="grow"><small className="muted">Tài khoản</small><div className="acc-head-name">{p.name} · <span className="muted">@{p.username}</span></div></div>
         {own && <Link to="/account/edit" className="btn btn-success"><ArrowUp size={15} /> Chỉnh sửa tài khoản của tôi</Link>}
         {!own && user.role === 'admin' && (!p.is_owner || !!user.is_owner) && <Link to={`/account/members?edit=${p.id}`} className="btn btn-success">Sửa tài khoản</Link>}
       </div>
@@ -51,7 +51,7 @@ export function ProfileView() {
         <div className="profile-top">
           <AvatarEditor userId={p.id} name={p.name} color={p.color} size={100} onChanged={reload} />
           <div className="grow">
-            <h1>{p.name} {!p.active && <span className="badge badge-gray">VÔ HIỆU HOÁ</span>}</h1>
+            <h1>{p.name} {!p.active && <span className="badge badge-gray">Vô hiệu hoá</span>}</h1>
             <div className="muted">{p.title || 'Chưa nhập chức danh'}{p.is_owner ? <span className="owner-badge">{p.owner_label || 'Chủ doanh nghiệp'}</span> : p.role === 'admin' && <span className="text-red"> · Quản trị hệ thống</span>}</div>
             {!own && <ContactButtons user={p} className="profile-contact" />}
             <dl className="profile-dl">
@@ -66,7 +66,7 @@ export function ProfileView() {
         </div>
 
         <section className="profile-sec">
-          <h4>THÔNG TIN LIÊN HỆ</h4>
+          <h4>Thông tin liên hệ</h4>
           <dl className="profile-dl">
             <dt>Địa chỉ</dt><dd>{p.address || '—'}</dd>
             <dt>Giới thiệu</dt><dd className="pre">{p.bio || '—'}</dd>
@@ -82,12 +82,12 @@ export function ProfileView() {
           <div className="person-grid">{p.reports.map((u) => <PersonChip key={u.id} u={u} />)}</div>
         </section>
         <section className="profile-sec">
-          <h4>ỨNG DỤNG ĐƯỢC SỬ DỤNG</h4>
+          <h4>Ứng dụng được sử dụng</h4>
           <div className="chips">{p.apps.map((a) => <span key={a} className="chip">{MODULE_APPS.find((m) => m.module === a)?.name || a}</span>)}</div>
         </section>
         {SECTIONS.map((s) => (
           <section key={s.key} className="profile-sec">
-            <h4>{s.label.toUpperCase()} {own && <Link to="/account/edit" className="icon-btn sm" aria-label="Thêm"><Plus size={15} /></Link>}</h4>
+            <h4>{s.label} {own && <Link to="/account/edit" className="icon-btn sm" aria-label="Thêm"><Plus size={15} /></Link>}</h4>
             {profile[s.key].length ? profile[s.key].map((x, i) => (
               <div key={i} className="timeline-item">
                 <s.icon size={18} className="muted" />
@@ -135,14 +135,14 @@ export function ProfileEdit() {
   return (
     <div className="acc-page">
       <div className="acc-head">
-        <div className="grow"><small className="muted">TÀI KHOẢN</small><div className="acc-head-name">Chỉnh sửa tài khoản</div></div>
+        <div className="grow"><small className="muted">Tài khoản</small><div className="acc-head-name">Chỉnh sửa tài khoản</div></div>
         <button className="btn" onClick={() => navigate('/account')}>Hủy</button>
         <button className="btn btn-success" onClick={save}>Lưu thay đổi</button>
       </div>
       {err && <div className="alert alert-error">{err}</div>}
       <div className="profile">
         <section className="profile-sec">
-          <h4>THÔNG TIN CƠ BẢN</h4>
+          <h4>Thông tin cơ bản</h4>
           <div className="form-grid">
             <Field label="Họ tên" required><input className="input" value={f.name} onChange={set('name')} /></Field>
             <Field label="Chức danh" hint={user.role === 'admin' ? undefined : 'Chức danh do quản trị viên / phòng Nhân sự cập nhật'}>
@@ -151,7 +151,7 @@ export function ProfileEdit() {
           </div>
         </section>
         <section className="profile-sec">
-          <h4>THÔNG TIN LIÊN LẠC</h4>
+          <h4>Thông tin liên lạc</h4>
           <div className="form-grid">
             <Field label="Email"><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
             <Field label="Số điện thoại"><input className="input" value={f.phone} onChange={set('phone')} /></Field>
@@ -161,7 +161,7 @@ export function ProfileEdit() {
         </section>
         {SECTIONS.map((s) => (
           <section key={s.key} className="profile-sec">
-            <h4>{s.label.toUpperCase()}
+            <h4>{s.label}
               <button className="icon-btn sm" aria-label="Thêm" onClick={() => setF({ ...f, profile: { ...f.profile, [s.key]: [...f.profile[s.key], { title: '', place: '', from: '', to: '' }] } })}><Plus size={15} /></button>
             </h4>
             {f.profile[s.key].map((x, i) => (

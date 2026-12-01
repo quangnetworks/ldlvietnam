@@ -50,7 +50,7 @@ function groupByWeek(items, sort) {
   const map = new Map();
   for (const t of items) {
     const basis = sort === 'due' ? t.due_date : sort === 'created' ? t.created_at : t.updated_at;
-    const label = basis ? weekLabel(basis) : 'KHÔNG CÓ THỜI HẠN';
+    const label = basis ? weekLabel(basis) : 'Không có thời hạn';
     if (!map.has(label)) { map.set(label, []); groups.push({ label, items: map.get(label) }); }
     map.get(label).push(t);
   }
@@ -98,7 +98,7 @@ function RightPanel({ onPick }) {
         )}
       </div>
       <div className="rp-card">
-        <div className="rp-head">MỤC TIÊU <button className="link-btn" onClick={() => setGoalForm({})}>+ THÊM</button></div>
+        <div className="rp-head">Mục tiêu <button className="link-btn" onClick={() => setGoalForm({})}>+ Thêm</button></div>
         {s.goals.map((g) => (
           <div key={g.id} className="goal" {...clickRow(() => setGoalForm(g))} title="Bấm để gắn công việc liên quan, cập nhật tiến độ">
             <div className="row"><Target size={14} /> <span className="grow ellipsis">{g.title}</span><b>{g.progress}%</b></div>
@@ -110,7 +110,7 @@ function RightPanel({ onPick }) {
         {!s.goals.length && <div className="empty-small">Đặt mục tiêu và gắn các công việc liên quan để theo dõi tiến độ</div>}
       </div>
       <div className="rp-card">
-        <div className="rp-head">BỘ LỌC TÙY CHỈNH <button className="link-btn" onClick={() => onPick({ saveCurrent: true, reload: reloadFilters })}>+ THÊM</button></div>
+        <div className="rp-head">Bộ lọc tùy chỉnh <button className="link-btn" onClick={() => onPick({ saveCurrent: true, reload: reloadFilters })}>+ Thêm</button></div>
         {filters?.map((f) => (
           <div key={f.id} className="rp-filter">
             <button className="link-btn grow" onClick={() => onPick({ filter: f })}>{f.name}</button>
@@ -119,7 +119,7 @@ function RightPanel({ onPick }) {
         ))}
       </div>
       <div className="rp-card">
-        <div className="rp-head">NHÂN VIÊN CỦA TÔI</div>
+        <div className="rp-head">Nhân viên của tôi</div>
         {s.team.map((m) => (
           <button key={m.id} className="rp-member" onClick={() => onPick({ member: m.id })}>
             <Avatar name={m.name} color={m.color} size={26} />
@@ -224,11 +224,11 @@ export default function TasksHome({ mode }) {
   const activeFilter = filters?.find((f) => String(f.id) === params.get('cf'));
 
   const TABS = [
-    { value: 'tasks', label: mode === 'my' ? 'CÔNG VIỆC CỦA TÔI' : 'CÔNG VIỆC' },
-    { value: 'team', label: 'NHÂN VIÊN CỦA TÔI' },
-    { value: 'following', label: 'ĐANG THEO DÕI' },
-    { value: 'calendar', label: 'LỊCH BIỂU' },
-    { value: 'recurring', label: 'CV LẶP LẠI' },
+    { value: 'tasks', label: mode === 'my' ? 'Công việc của tôi' : 'Công việc' },
+    { value: 'team', label: 'Nhân viên của tôi' },
+    { value: 'following', label: 'Đang theo dõi' },
+    { value: 'calendar', label: 'Lịch biểu' },
+    { value: 'recurring', label: 'CV lặp lại' },
   ];
 
   return (
@@ -243,7 +243,7 @@ export default function TasksHome({ mode }) {
                 <button key={t.value} className={cx(tab === t.value && 'active')} onClick={() => setTab(t.value)}>{t.label}</button>
               ))}
               <Dropdown trigger={(o, tg) => (
-                <button className={cx(params.get('cf') && 'active')} onClick={tg}>BỘ LỌC TÙY CHỈNH <span className="caret" /></button>
+                <button className={cx(params.get('cf') && 'active')} onClick={tg}>Bộ lọc tùy chỉnh <span className="caret" /></button>
               )}>
                 {filters?.map((f) => <MenuItem key={f.id} active={String(f.id) === params.get('cf')} onClick={() => onPick({ filter: f })}>{f.name}</MenuItem>)}
                 {!filters?.length && <div className="empty-small">Chưa có bộ lọc</div>}
