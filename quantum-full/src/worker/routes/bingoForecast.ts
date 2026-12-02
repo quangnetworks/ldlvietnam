@@ -11,7 +11,7 @@ import { actorFromContext, auditStatement } from '../lib/audit';
 import { cached } from '../lib/cache';
 import { ApiError, PaginationQuery, conflict, notFound, nowIso, pageMeta, parseJson, parseQuery } from '../lib/http';
 import type { AppEnv } from '../lib/types';
-import { COLLECTOR_SOURCE, SCRAPE_WINDOW, loadState, runBingoPipeline, type FeaturesRecord, type LockedModels, type ScrapeState } from '../services/bingoPipeline';
+import { COLLECTOR_SOURCE, SCRAPE_WINDOW, collectorStatus, loadState, requestCollectorFetch, runBingoPipeline, type FeaturesRecord, type LockedModels, type ScrapeState } from '../services/bingoPipeline';
 
 export const bingoForecastRoutes = new Hono<AppEnv>();
 
@@ -89,6 +89,7 @@ bingoForecastRoutes.get('/bingo18/forecast', async (c) => {
         collector: collector
           ? { lastAt: collector.checked_at, status: collector.status, message: collector.message, minutesAgo: Math.floor((Date.parse(now) - Date.parse(collector.checked_at)) / 60000) }
           : null,
+        collectorLive: await collectorStatus(db, now),
         source: { enabled: enabled.enabled, cloud: !!enabled.cloud, pausedUntil: scrape?.pausedUntil && scrape.pausedUntil > now ? scrape.pausedUntil : null, lastStatus: scrape?.lastStatus ?? null, lastMessage: scrape?.lastMessage ?? null, lastAttemptAt: scrape?.lastAttemptAt ?? null, lastCheck: health ?? null },
         openConflicts: openConflicts?.n ?? 0,
       },
@@ -153,8 +154,17 @@ bingoForecastRoutes.get('/bingo18/source-health', async (c) => {
   });
 });
 
-/** Quản trị: đọc nguồn ngay (giãn cách ≥ 60 giây, tôn trọng trạng thái tạm dừng). */
+/**
+ * Quản trị bấm "Lấy kết quả ngay".
+ * Máy chủ không tự đọc vietlott.vn (bị từ chối) ⇒ xếp yêu cầu cho bộ thu Windows; bộ thu hỏi mỗi 10 giây, đọc ngay
+ * và gửi trang lên; giao diện theo dõi qua GET /bingo18/fetch-status.
+ */
 bingoForecastRoutes.post('/bingo18/fetch-now', async (c) => {
+  const setting = await getSetting<{ enabled: boolean; cloud?: boolean }>(c.env.DB, 'bingo18_source_official', { enabled: true });
+  if (setting.enabled && !setting.cloud) {
+    const st = await requestCollectorFetch(c.env.DB, nowIso(), c.get('user').id);
+    return c.json({ data: { queued: true, collector: st } }, 202);
+  }
   const out = await runBingoPipeline(actorFromContext(c), { trigger: 'manual' });
   if (out.busy) throw conflict('Pipeline đang chạy, thử lại sau vài giây.');
   if (out.scrape && !out.scrape.ran && out.scrape.code === 'too_soon') throw new ApiError(429, 'rate_limited', out.scrape.reason);
@@ -201,4 +211,19 @@ bingoForecastRoutes.post('/bingo18/conflicts/:code/resolve', async (c) => {
   );
   await db.batch(stmts);
   return c.json({ data: { code, keep: b.keep } });
+});
+
+/** Trạng thái yêu cầu "Lấy kết quả ngay" và kỳ mới nhất (giao diện hỏi mỗi vài giây trong lúc chờ). */
+bingoForecastRoutes.get('/bingo18/fetch-status', async (c) => {
+  const db = c.env.DB;
+  const now = nowIso();
+  const today = vnClock(now).date;
+  const [st, last, first] = await Promise.all([collectorStatus(db, now), lastDraw(db), dayAnchor(db, today).then((a) => firstCodeOfDay(today, a))]);
+  return c.json({
+    data: {
+      ...st,
+      serverNow: now,
+      lastDraw: last ? { code: last.draw_code, date: last.draw_date, drawAt: last.draw_date === today ? drawTimeOf(last.draw_code, first) : null, result: [last.d1, last.d2, last.d3], importedAt: last.imported_at } : null,
+    },
+  });
 });

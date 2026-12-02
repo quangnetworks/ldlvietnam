@@ -181,4 +181,31 @@ describe('BINGO18 Prediction System: pipeline, khoá trước, chấm điểm, q
     expect(fc.body.data.data.collector).toMatchObject({ status: 'network_error' });
     expect(fc.body.data.data.source.cloud).toBe(false);
   });
+
+  it('Nút "Lấy kết quả ngay": xếp yêu cầu, bộ thu hỏi thấy, gửi trang, yêu cầu xong kèm kết quả', async () => {
+    await seedHistory();
+    await env.DB.prepare("UPDATE app_settings SET value_json = '{\"enabled\":true}' WHERE key = 'bingo18_source_official'").run();
+    const poll = (token: string = INGEST) => api('/bingo18/ingest/pending', { token });
+    expect((await poll(ADMIN)).status).toBe(401);
+    expect((await api('/bingo18/fetch-now', { body: {}, token: VIEWER })).status).toBe(403);
+    const q1 = await api('/bingo18/fetch-now', { body: {} });
+    expect(q1.status).toBe(202);
+    expect(q1.body.data).toMatchObject({ queued: true, collector: { pending: true } });
+    const reqAt = q1.body.data.collector.request.requestedAt;
+    // Bấm lại trong lúc chờ: gộp vào yêu cầu cũ.
+    expect((await api('/bingo18/fetch-now', { body: {} })).body.data.collector.request.requestedAt).toBe(reqAt);
+    const p = await poll();
+    expect(p.status).toBe(200);
+    expect(p.body.data.pending).toBe(true);
+    // Nhịp tim ⇒ bộ thu được coi là đang hoạt động.
+    expect((await api('/bingo18/fetch-status', { token: VIEWER })).body.data.online).toBe(true);
+    const html = `<html>${VIETLOTT_BINGO_TABLE.replace(/01988(3[0-9])/g, '01977$1')}</html>`;
+    expect((await api('/bingo18/ingest', { body: { http_status: 200, html }, token: INGEST })).status).toBe(200);
+    const st = (await api('/bingo18/fetch-status', { token: VIEWER })).body.data;
+    expect(st.pending).toBe(false);
+    expect(st.request).toMatchObject({ requestedAt: reqAt, result: { status: expect.any(String) } });
+    expect(st.request.fulfilledAt).not.toBeNull();
+    expect(st.lastDraw.code).toMatch(/^[0-9]{7}$/);
+    expect((await poll()).body.data.pending).toBe(false);
+  });
 });

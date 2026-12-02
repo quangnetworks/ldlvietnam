@@ -374,3 +374,55 @@ export async function ingestFromCollector(actor: ActorCtx, p: CollectorPayload, 
     advance,
   };
 }
+
+// ─────────────── Nút "Lấy kết quả ngay": hàng đợi yêu cầu cho bộ thu Windows ───────────────
+
+/** Yêu cầu còn hiệu lực trong 2 phút; bộ thu hỏi mỗi 10 giây. */
+export const REQUEST_TTL_MS = 120_000;
+/** Bộ thu coi là đang hoạt động nếu đã hỏi máy chủ trong 45 giây gần nhất. */
+export const COLLECTOR_ONLINE_MS = 45_000;
+
+export interface CollectorRequest {
+  requestedAt: string;
+  requestedBy: string;
+  fulfilledAt: string | null;
+  result: { status: string; message: string; inserted: number; latestCode: string | null } | null;
+}
+
+export const isPending = (r: CollectorRequest | null, now: string): boolean =>
+  !!r && !r.fulfilledAt && Date.parse(now) - Date.parse(r.requestedAt) < REQUEST_TTL_MS;
+
+/** Ghi nhịp tim của bộ thu (tối đa mỗi 30 giây một lần, trừ khi `force`). */
+export async function collectorHeartbeat(db: D1Database, now: string, force: boolean): Promise<void> {
+  const hb = await loadState<{ lastSeenAt: string }>(db, 'collector_seen');
+  if (!force && hb && Date.parse(now) - Date.parse(hb.lastSeenAt) < 30_000) return;
+  await saveStmt(db, 'collector_seen', { lastSeenAt: now }, now).run();
+}
+
+/** Sau mỗi lần bộ thu gửi trang lên: đánh dấu yêu cầu đang chờ là đã xong, kèm kết quả. */
+export async function fulfillCollectorRequest(db: D1Database, now: string, out: CollectorOutcome): Promise<void> {
+  const req = await loadState<CollectorRequest>(db, 'collector_request');
+  if (!isPending(req, now)) return;
+  await saveStmt(db, 'collector_request', { ...req!, fulfilledAt: now, result: { status: out.status, message: out.message, inserted: out.inserted, latestCode: out.latestCode } }, now).run();
+}
+
+export interface CollectorStatus {
+  online: boolean;
+  lastSeenAt: string | null;
+  request: CollectorRequest | null;
+  pending: boolean;
+}
+
+export async function collectorStatus(db: D1Database, now: string): Promise<CollectorStatus> {
+  const [hb, req] = await Promise.all([loadState<{ lastSeenAt: string }>(db, 'collector_seen'), loadState<CollectorRequest>(db, 'collector_request')]);
+  return { online: !!hb && Date.parse(now) - Date.parse(hb.lastSeenAt) < COLLECTOR_ONLINE_MS, lastSeenAt: hb?.lastSeenAt ?? null, request: req, pending: isPending(req, now) };
+}
+
+/** Quản trị bấm nút: tạo yêu cầu mới (gộp các lần bấm trong lúc yêu cầu trước còn chờ). */
+export async function requestCollectorFetch(db: D1Database, now: string, by: string): Promise<CollectorStatus> {
+  const st = await collectorStatus(db, now);
+  if (st.pending) return st;
+  const request: CollectorRequest = { requestedAt: now, requestedBy: by, fulfilledAt: null, result: null };
+  await saveStmt(db, 'collector_request', request, now).run();
+  return { ...st, request, pending: true };
+}

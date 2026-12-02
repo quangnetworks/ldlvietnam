@@ -5,6 +5,7 @@ import { useApi } from '../lib/hooks';
 import { dateTime, num, vnd } from '../lib/format';
 import { Badge, Button, Card, ErrorState, Field, Input, Kpi, LoadingBlock, Notice, RecordLead, Select, Table, Td } from './ui';
 import { useToast } from './toast';
+import { FetchResultButton } from './FetchResultButton';
 
 const BETS: { value: string; label: string }[] = [
   ...[1, 2, 3, 4, 5, 6].map((v) => ({ value: `single:${v}`, label: `Chọn số ${v} (hoàn 56,9%)` })),
@@ -167,6 +168,7 @@ function RoundForm({ session, lastDrawAt, recorded, known, onSaved }: { session:
 /** Phiên chơi trực tiếp: mỗi kỳ 6 phút chốt CHƠI hay DỪNG theo lãi/lỗ thực tế và quy tắc dừng cứng. */
 export function BingoLiveTab() {
   const toast = useToast();
+  const me = useApi<{ role: string }>('/me');
   const [tick, setTick] = useState(0);
   const q = useApi<any>(`/bingo18/live?_=${tick}`);
   const d = q.data;
@@ -235,6 +237,7 @@ export function BingoLiveTab() {
             reasons={d.plan.reasons}
             actions={
               <>
+                {me.data?.role === 'admin' && <FetchResultButton onDone={() => setTick((x) => x + 1)} />}
                 {!notify && (
                   <Button onClick={enableNotify}>
                     <Bell className="h-4 w-4" aria-hidden /> Nhắc mỗi kỳ

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
 import { apiFetch, ApiClientError } from '../lib/api';
 import { useApi } from '../lib/hooks';
 import { dateTime, num, pct, pv } from '../lib/format';
 import { Badge, Button, Card, ErrorState, Kpi, LoadingBlock, Notice, Pagination, RecordLead, Table, Td } from './ui';
 import { useToast } from './toast';
+import { FetchResultButton } from './FetchResultButton';
 
 const errMsg = (e: unknown) => (e instanceof ApiClientError ? e.message : 'Có lỗi xảy ra');
 const mmss = (s: number) => `${String(Math.floor(Math.max(0, s) / 60)).padStart(2, '0')}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
@@ -192,14 +192,12 @@ function SourceCard({ isAdmin, enabled, onChanged }: { isAdmin: boolean; enabled
 
 /** Dự báo xác suất Bingo18: khoá trước mỗi kỳ, chấm sau, chỉ thay lý thuyết khi có bằng chứng thống kê. */
 export function BingoForecastTab() {
-  const toast = useToast();
   const me = useApi<{ role: string }>('/me');
   const isAdmin = me.data?.role === 'admin';
   const [tick, setTick] = useState(0);
   const q = useApi<any>(`/bingo18/forecast?_=${tick}`);
   const d = q.data;
   const [now, setNow] = useState(Date.now());
-  const [busy, setBusy] = useState(false);
   const fetchedAt = useMemo(() => Date.now(), [d]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -214,19 +212,6 @@ export function BingoForecastTab() {
   useEffect(() => {
     if (left != null && left <= -45) setTick((x) => x + 1);
   }, [left != null && left <= -45]);
-  const fetchNow = async () => {
-    setBusy(true);
-    try {
-      const r = await apiFetch<any>('/bingo18/fetch-now', { body: {} });
-      const s = r.data.scrape;
-      toast(s?.ran && s.status === 'ok' ? 'success' : 'error', s?.ran ? s.reason : (s?.reason ?? 'Không đọc nguồn'));
-      setTick((x) => x + 1);
-    } catch (e) {
-      toast('error', errMsg(e));
-    } finally {
-      setBusy(false);
-    }
-  };
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!d) return <LoadingBlock rows={8} />;
   const th = d.markets.theory as Mk;
@@ -249,11 +234,7 @@ export function BingoForecastTab() {
         headline={d.headline}
         reasons={d.reasons}
         actions={
-          isAdmin && (
-            <Button onClick={fetchNow} loading={busy}>
-              <RefreshCw className="h-4 w-4" aria-hidden /> Lấy kết quả ngay
-            </Button>
-          )
+          isAdmin && <FetchResultButton onDone={() => setTick((x) => x + 1)} />
         }
         reading={
           d.schedule.nextDrawAt

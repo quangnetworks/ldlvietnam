@@ -5,6 +5,7 @@
  * Vì sao cần: vietlott.vn từ chối máy chủ Cloudflare nhưng cho máy tính cá nhân đọc trang kết quả công khai.
  * Bộ thu đọc trang đó ở phút +2 và +5 sau mỗi kỳ quay (06:05 đến 21:53, mỗi 6 phút; trang lưu đệm vài phút),
  * rồi gửi nguyên trang lên quantum.vanquang.xyz để máy chủ phân tích, chấm và khoá dự báo.
+ * Nút "Lấy kết quả ngay" trên web: bộ thu hỏi máy chủ mỗi 10 giây (60 giây ngoài giờ quay); có yêu cầu thì đọc ngay.
  * Đọc lịch sự: tối đa 2 lần mỗi kỳ, User-Agent ghi đúng tên; bị từ chối thì tự dừng 1 giờ, không vượt chặn.
  *
  * Lệnh:
@@ -27,7 +28,8 @@ const USER_AGENT = 'QuantumFull-Collector/1.0 (+https://quantum.vanquang.xyz; do
 const FIRST = 6 * 60 + 5; // 06:05
 const LAST = 21 * 60 + 53; // 21:53
 const WINDOW = { fromSec: 110, toSec: 335, retryGapSec: 170, maxPerDraw: 2, pauseMs: 3600_000 };
-const TICK_MS = 15_000;
+const TICK_MS = 10_000;
+const IDLE_TICK_MS = 60_000;
 
 const dir = join(process.env.LOCALAPPDATA ?? join(process.env.HOME ?? '.', '.local'), 'QuantumFull');
 const paths = {
@@ -83,6 +85,16 @@ async function readVietlott() {
   }
 }
 
+/** Có ai vừa bấm "Lấy kết quả ngay" trên web không? (đồng thời là nhịp tim của bộ thu) */
+async function checkPending(cfg) {
+  const res = await fetch(`${cfg.endpoint.replace(/\/$/, '')}/api/v1/bingo18/ingest/pending`, {
+    headers: { authorization: `Bearer ${cfg.token}`, 'user-agent': USER_AGENT },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!res.ok) throw new Error(`Máy chủ trả HTTP ${res.status}`);
+  return !!(await res.json())?.data?.pending;
+}
+
 async function postToServer(cfg, payload) {
   const res = await fetch(`${cfg.endpoint.replace(/\/$/, '')}/api/v1/bingo18/ingest`, {
     method: 'POST',
@@ -102,7 +114,7 @@ function loadConfig() {
   return { ...cfg, endpoint: process.env.QUANTUM_COLLECTOR_ENDPOINT ?? cfg.endpoint };
 }
 
-/** Một nhịp: đọc nếu đúng khung (hoặc `force`), gửi lên máy chủ, cập nhật trạng thái. */
+/** Một nhịp: đọc nếu đúng khung (hoặc `force` = bấm nút / lệnh once), gửi lên máy chủ, cập nhật trạng thái nhịp đọc. */
 async function tick(force = false) {
   const cfg = loadConfig();
   const st = readJson(paths.state, { slot: null, attempts: 0, found: false, lastAttemptAt: 0, pausedUntil: 0 });
@@ -122,11 +134,13 @@ async function tick(force = false) {
     const out = await postToServer(cfg, page);
     next.found = st.slot === v.slot ? st.found || out.fresh : out.fresh;
     if (out.pause) next.pausedUntil = now + WINDOW.pauseMs;
-    log(`kỳ ${v.slot ?? '-'}: vietlott HTTP ${page.http_status ?? 'lỗi mạng'}, máy chủ: ${out.status}, mới ${out.inserted}, xác minh ${out.verified}, kỳ mới nhất #${out.latestCode ?? '-'}${out.advance?.locked ? `, khoá dự báo #${out.advance.locked}` : ''}${out.pause ? ', TẠM DỪNG 1 GIỜ' : ''}`);
+    log(`${force ? 'theo yêu cầu, ' : ''}kỳ ${v.slot ?? '-'}: vietlott HTTP ${page.http_status ?? 'lỗi mạng'}, máy chủ: ${out.status}, mới ${out.inserted}, xác minh ${out.verified}, kỳ mới nhất #${out.latestCode ?? '-'}${out.advance?.locked ? `, khoá dự báo #${out.advance.locked}` : ''}${out.pause ? ', TẠM DỪNG 1 GIỜ' : ''}`);
   } catch (e) {
     log(`kỳ ${v.slot ?? '-'}: gửi máy chủ lỗi: ${e.message}`);
   }
-  writeJson(paths.state, next);
+  // Lần đọc theo yêu cầu không tính vào 2 lần đọc theo nhịp của kỳ.
+  if (!force) writeJson(paths.state, next);
+  else if (next.pausedUntil !== st.pausedUntil) writeJson(paths.state, { ...st, pausedUntil: next.pausedUntil });
 }
 
 function alive(pid) {
@@ -147,12 +161,20 @@ async function run() {
   writeJson(paths.pid, process.pid);
   log(`bộ thu khởi động (pid ${process.pid}), máy chủ ${loadConfig().endpoint}`);
   for (;;) {
+    let pending = false;
     try {
-      await tick();
+      pending = await checkPending(loadConfig());
+    } catch (e) {
+      log(`hỏi máy chủ lỗi: ${e.message}`);
+    }
+    try {
+      await tick(pending);
     } catch (e) {
       log(`lỗi: ${e.message}`);
     }
-    await new Promise((r) => setTimeout(r, TICK_MS));
+    const v = vnNow();
+    const active = v.sec >= (FIRST - 10) * 60 && v.sec <= (LAST + 10) * 60;
+    await new Promise((r) => setTimeout(r, active ? TICK_MS : IDLE_TICK_MS));
   }
 }
 

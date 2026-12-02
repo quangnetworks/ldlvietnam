@@ -99,7 +99,9 @@ Ngân sách: `ticket_count × giá vé ≤ budget ≤ …` và `≤ budget_per_d
 | GET | `/bingo18/forecast/history` | Dự báo đã khoá kèm kết quả và điểm (phân trang) |
 | GET | `/bingo18/source-health` | Nhật ký đọc nguồn vietlott.vn (phân trang) và xung đột đang mở |
 | POST | `/bingo18/ingest` | **Chỉ token bộ thu** (SHA-256 khai báo ở `BINGO_INGEST_TOKEN_SHA256`; token quản trị/người xem bị từ chối, token bộ thu không dùng được ở API khác). `{ http_status, html, error?, fetched_at? }`: trang kết quả vietlott.vn do bộ thu Windows (`scripts/bingo-collector.mjs`) đọc; máy chủ tự phân tích, ghi nhật ký nguồn, chấm và khoá dự báo; trả `fresh`, `pause` |
-| POST | `/bingo18/fetch-now` | Quản trị: chạy pipeline ngay (đọc nguồn, chấm, khoá); giãn cách ≥ 60 giây (429), tôn trọng trạng thái tạm dừng/tắt |
+| GET | `/bingo18/ingest/pending` | **Chỉ token bộ thu**: có yêu cầu "Lấy kết quả ngay" đang chờ không (bộ thu hỏi mỗi 10 giây); đồng thời là nhịp tim của bộ thu |
+| POST | `/bingo18/fetch-now` | Quản trị: nút "Lấy kết quả ngay". Mặc định (máy chủ không tự đọc vietlott.vn) trả 202 và xếp yêu cầu cho bộ thu Windows; gộp các lần bấm khi yêu cầu trước còn chờ (2 phút). Nếu bật `cloud`: chạy pipeline ngay, giãn cách ≥ 60 giây (429) |
+| GET | `/bingo18/fetch-status` | Trạng thái yêu cầu (đang chờ / xong kèm kết quả), bộ thu có đang hoạt động không (hỏi máy chủ trong 45 giây gần nhất), kỳ mới nhất kèm giờ quay |
 | PUT | `/bingo18/source-settings` | Quản trị: `{ enabled, cloud? }` bật/tắt nguồn vietlott.vn; `cloud` = máy chủ tự đọc (mặc định tắt vì vietlott.vn từ chối Cloudflare) (ghi audit) |
 | POST | `/bingo18/conflicts/:code/resolve` | Quản trị: `{ keep: "official" | "existing" }` xử lý kỳ khác số giữa vietlott.vn và dữ liệu đã lưu |
 | GET | `/bingo18/strategy?bet_type=&bet_value=&base_units=&budget=&take_profit=&rounds=&sessions=&seed=` | Chiến thuật kiểm soát lỗ: chứng minh không tổ hợp cược nào lãi chắc chắn (cận trên = kỳ vọng cửa tốt nhất, cận dưới = tổ hợp phòng thủ tốt nhất trên 216 kết quả) và so sánh cược đều / gấp thếp / Paroli với cùng quy tắc dừng (lỗ tối đa = ngân sách, mặc định hạn mức Bingo18/ngày). Chỉ tính toán |
