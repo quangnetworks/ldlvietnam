@@ -30,7 +30,7 @@ export default function Login() {
     <div className="login-page">
       <form className="login-card" onSubmit={submit}>
         <div className="login-logo">
-          <img className="login-logo-img" src="/logo-192.png" alt="LDL Vietnam Distribution Center" />
+          <img className="login-logo-img" src="/logo-rect.png" alt="LDL Vietnam Distribution Center" />
           <div>
             <b>Công ty LDL Việt Nam</b>
             <small>Văn bản · Công việc · Dự án</small>
@@ -54,7 +54,7 @@ export default function Login() {
           </label>
         )}
         <button className="btn btn-primary btn-block" disabled={busy || !username || !password || (needOtp && otp.length !== 6)}>
-          {busy ? 'Đang đăng nhập...' : 'Đăng nhập'}
+          {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
       </form>
     </div>

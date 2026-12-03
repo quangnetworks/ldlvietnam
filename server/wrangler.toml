@@ -23,5 +23,15 @@ migrations_dir = "migrations"
 binding = "FILES"
 bucket_name = "ldlvietnam-workspace-files"
 
+# Dọn dẹp dữ liệu cũ (thông báo, lịch sử đăng nhập…) lúc 02:10 giờ Việt Nam mỗi ngày
+[triggers]
+crons = ["10 19 * * *", "0 1 * * *"]   # 02:10 dọn dẹp · 08:00 nhắc việc HRM (giờ Việt Nam)
+
+# D1 đặt ở Mỹ (ENAM, gần AWS us-east-1): chạy Worker ngay cạnh D1 để mỗi truy vấn chỉ vài ms thay vì ~200 ms đi Việt Nam ↔ Mỹ.
+# Tài sản tĩnh (giao diện) vẫn phục vụ từ điểm gần người dùng.
+[placement]
+mode = "targeted"
+region = "aws:us-east-1"
+
 [observability]
 enabled = true

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { api } from '../api.js';
 import { useFetch } from '../context.jsx';
-import { Avatar, Spinner } from '../components/ui.jsx';
+import { Avatar, Spinner, clickRow } from '../components/ui.jsx';
 import { useWework } from './WeworkLayout.jsx';
 
 export default function MembersPage() {
@@ -25,7 +25,7 @@ export default function MembersPage() {
               <thead><tr><th>Thành viên</th><th>Phòng ban</th><th>Tổng CV</th><th>Đang thực hiện</th><th>Hoàn thành</th><th>Quá hạn</th></tr></thead>
               <tbody>
                 {list.map((m) => (
-                  <tr key={m.id} className="clickable" onClick={() => navigate(`/wework?scope=all&assignee_id=${m.id}`)}>
+                  <tr key={m.id} className="clickable" {...clickRow(() => navigate(`/wework?scope=all&assignee_id=${m.id}`))}>
                     <td><span className="row gap-sm"><Avatar name={m.name} color={m.color} size={30} /><span>{m.name}<small className="muted block">{m.title} · @{m.username}</small></span></span></td>
                     <td>{m.department_name}</td>
                     <td>{m.total}</td>

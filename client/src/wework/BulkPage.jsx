@@ -8,6 +8,23 @@ import { TaskRow } from './taskParts.jsx';
 
 export default function BulkPage() {
   const { users } = useApp();
+  const { isAdmin } = useWework();
+  if (!isAdmin) return <BulkDenied />;
+  return <BulkInner users={users} />;
+}
+
+function BulkDenied() {
+  return (
+    <div className="ww-page">
+      <div className="ww-main wide">
+        <div className="page-head"><h1>Tác vụ hàng loạt</h1></div>
+        <Empty title="Không có quyền truy cập">Chỉ Quản trị cấp cao, Chủ doanh nghiệp hoặc người có chức danh quản trị mới được thao tác hàng loạt công việc.</Empty>
+      </div>
+    </div>
+  );
+}
+
+function BulkInner({ users }) {
   const { projects, openTask, version, bump } = useWework();
   const toast = useToast();
   const [projectId, setProjectId] = useState('');
@@ -42,14 +59,14 @@ export default function BulkPage() {
         <div className="bulk-panel">
           <b>Đã chọn {selected.length}</b>
           <select className="input input-sm" value="" onChange={(e) => e.target.value && run('update', { status: e.target.value })} disabled={!selected.length}>
-            <option value="">Đổi trạng thái...</option>
+            <option value="">Đổi trạng thái…</option>
             {Object.entries(TASK_STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
           </select>
           <select className="input input-sm" value="" onChange={(e) => e.target.value && run('update', { priority: e.target.value })} disabled={!selected.length}>
-            <option value="">Đổi ưu tiên...</option>
-            <option value="normal">Bình thường</option><option value="important">Quan trọng</option><option value="urgent">Khẩn cấp</option>
+            <option value="">Đổi ưu tiên…</option>
+            <option value="normal">Bình thường</option><option value="important">Quan trọng</option><option value="urgent">Khẩn cấp</option><option value="critical">Quan trọng & khẩn cấp</option>
           </select>
-          <div style={{ minWidth: 200 }}><UserPicker users={users} value={assignee} onChange={setAssignee} placeholder="Giao cho..." /></div>
+          <div style={{ minWidth: 200 }}><UserPicker users={users} value={assignee} onChange={setAssignee} placeholder="Giao cho…" /></div>
           <button className="btn btn-sm" disabled={!selected.length || !assignee} onClick={() => run('update', { assignee_id: assignee })}>Giao việc</button>
           <input type="date" className="input input-sm" value={due} onChange={(e) => setDue(e.target.value)} />
           <button className="btn btn-sm" disabled={!selected.length || !due} onClick={() => run('update', { due_date: due })}>Đặt thời hạn</button>
